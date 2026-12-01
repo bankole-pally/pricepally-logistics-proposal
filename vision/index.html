@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PricePally · Track your order</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+.base-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin-top:36px}
+.base-grid>div{padding:18px;border-right:1px solid var(--line)}
+.base-grid>div:last-child{border-right:0}
+.base-grid b{display:block;font-size:26px;letter-spacing:-.6px}
+.base-grid .to{color:var(--green);font-weight:600;font-size:13px}
+.base-grid span{font-size:13px;color:var(--muted)}
+@media (max-width:960px){.base-grid{grid-template-columns:1fr 1fr}.base-grid>div{border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body data-page="home" data-dark="1">
+
+<section class="hero" id="track">
+  <div class="hero-bg"><svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" id="hero-map"></svg></div>
+  <div class="wrap">
+    <span class="pill"><i></i> Proposal preview · Lagos first, then FCT, Port Harcourt and Ibadan</span>
+    <h1>Your groceries, <em>tracked</em> from market to gate.</h1>
+    <p class="sub">See where your PricePally order is between “order placed” and the doorbell: every stage, your delivery window, and a live map with an arrival time once your driver is close.</p>
+    <form class="track-form" id="track-form" autocomplete="off">
+      <span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+      <input id="order-id" placeholder="Enter your order number, e.g. #48213" aria-label="Order number" inputmode="numeric">
+      <button class="btn primary" type="submit">Track order →</button>
+    </form>
+    <div class="err" id="err"></div>
+    <p class="hint">Your order number is in your confirmation message. There are no real orders here, so any number opens a simulation. Demo orders:
+      <a href="simulate.html?id=48190">#48190</a> preparing ·
+      <a href="simulate.html?id=48213">#48213</a> out for delivery ·
+      <a href="simulate.html?id=48207">#48207</a> gift, driver nearby ·
+      <a href="simulate.html?id=47952">#47952</a> delivered ·
+      <a href="simulate.html?id=48226">#48226</a> not available ·
+      <a href="simulate.html?id=48301">#48301</a> cross-border (preview)</p>
+    <div class="hero-stats">
+      <div><b>No app, no login</b><span>a signed link in WhatsApp, SMS, email or push</span></div>
+      <div><b>8 milestones</b><span>from the existing ops pipeline</span></div>
+      <div><b>~3 s</b><span>map refresh when you’re the next stop</span></div>
+    </div>
+  </div>
+  <a class="scroll-cue" href="#story" aria-label="Scroll to the platform story"></a>
+</section>
+
+<section class="section" id="story">
+  <div class="wrap">
+    <span class="eyebrow">Why this exists</span>
+    <h2 class="h2">Customers can’t see their order between checkout and the doorbell</h2>
+    <p class="lead">Production data from the last 90 days (proposal §3.5) shows the gap. The delivery data already exists in the ops backend; what’s missing is live driver location, an ETA and a customer-facing view.</p>
+    <div class="base-grid">
+      <div><span>Delivered by end of promised window</span><b>68%</b><span class="to">target ≥ 85%</span></div>
+      <div><span>Batch B (midday) on time</span><b>43%</b><span class="to">weakest batch</span></div>
+      <div><span>Orders with a recorded delivery time</span><b>58%</b><span class="to">target ≥ 98% real-time</span></div>
+      <div><span>“Where is my order?” contacts</span><b>baseline</b><span class="to">target −50%</span></div>
+    </div>
+
+    <span class="eyebrow" style="display:block;margin-top:72px">One order, every role</span>
+    <h2 class="h2">Follow an order through everyone who touches it</h2>
+    <p class="lead">The demo walks the proposed platform in story order: the customer waiting, the driver delivering, operations packing and dispatching, support answering, admins setting policy and the tech team keeping it healthy. It ends with partners and international orders, and the architecture underneath.</p>
+    <div class="chapters" id="chapters"></div>
+  </div>
+</section>
+
+<script src="assets/app.js"></script>
+<script>
+$('#hero-map').innerHTML = baseMap({ dark: true }) + `
+  <path id="route" d="M380 120 C390 220 380 320 470 380 S560 420 600 410" fill="none" stroke="#fab814" stroke-width="4" stroke-dasharray="2 9" stroke-linecap="round" opacity=".9"/>
+  <circle cx="600" cy="410" r="9" fill="#fc6a05"/><circle cx="600" cy="410" r="8" fill="#fc6a05" class="pulse"/>
+  <circle r="7" fill="#fab814" stroke="#0d0c0a" stroke-width="3"><animateMotion dur="14s" repeatCount="indefinite" rotate="auto"><mpath href="#route"/></animateMotion></circle>`;
+$('#chapters').innerHTML = STORY.slice(1).map(s => `
+  <a class="chapter" href="${s.file}"><div class="badge-ic">${s.ic}</div>
+    <span class="n">Chapter ${s.n} · ${s.label}</span><span class="t">${s.title}</span>
+    <span class="d">${s.desc}</span><span class="go">Open ${s.label.toLowerCase()} →</span></a>`).join('');
+$('#track-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const id = parseOrderId($('#order-id').value);
+  if (!id) { $('#err').textContent = 'Enter the order number from your confirmation message, for example #48213.'; return; }
+  location.href = 'simulate.html?id=' + id;
+});
+</script>
+</body>
+</html>

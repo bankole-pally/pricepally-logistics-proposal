@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Operations · PricePally Logistics</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+.tabsbar{display:flex;gap:12px;align-items:center;padding:20px 0 14px;flex-wrap:wrap}
+.countdown{display:flex;gap:16px;align-items:center;padding:16px 18px;border-radius:var(--r);background:var(--ink);color:#fff;margin-bottom:16px;flex-wrap:wrap}
+.countdown .clock{font-family:var(--mono);font-size:30px;font-weight:600;color:var(--amber)}
+.countdown .bar{flex:1;min-width:200px;height:8px;background:rgba(255,255,255,.12);border-radius:4px;overflow:hidden}
+.countdown .bar i{display:block;height:100%;background:var(--amber);width:74%}
+.col .maps{font-size:11px;color:var(--green);font-weight:600;margin:-4px 4px 10px}
+.fleet{display:grid;grid-template-columns:1fr 380px;gap:16px}
+.fleet .map{height:560px;background:#0f0e0b;border-color:#2a261d}
+.legend{position:absolute;left:12px;top:12px;display:flex;gap:10px;background:rgba(13,12,10,.8);color:#fff;padding:8px 10px;border-radius:9px;font-size:12px;flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px;background:var(--c)}
+.poll-chip{position:absolute;right:12px;top:12px;background:rgba(13,12,10,.8);color:#cfc7b3;padding:6px 10px;border-radius:9px;font:11.5px var(--mono)}
+.risk-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.risk-row:last-child{border-bottom:0}
+.risk-row .w{flex:1}
+.risk-row .w b{font-family:var(--mono);font-size:12.5px}
+.risk-row .w div{font-size:12px;color:var(--muted)}
+@media (max-width:960px){.fleet{grid-template-columns:1fr}}
+</style>
+</head>
+<body data-page="ops" data-surface="Ops web app · existing stage screens + new fleet map (polls GET /v1/fleet every 5 s)">
+<div id="page-head"></div>
+
+<main class="wrap" style="padding-bottom:60px">
+  <div class="tabsbar">
+    <div class="seg" id="view-seg"><button data-v="floor" class="on">Floor staff</button><button data-v="fleet">Logistics admin · live map</button><button data-v="eod">End of day</button></div>
+    <span class="muted" style="font-size:13px">Lagos · Thu 4 Dec · Batch A (Early Delivery, 08:00–12:00)</span>
+  </div>
+
+  <section id="v-floor">
+    <div class="callout" style="margin-bottom:16px"><b>No new tooling.</b><span>Aggregators, purchasing officers, supervisors, QCI, floor and QCO keep using the existing ops screens. Each stage update they already make becomes a customer milestone automatically (proposal §9, §4.4). The only optional addition is the batch-departure countdown.</span></div>
+    <div class="countdown">
+      <div><div style="font-size:12px;color:rgba(255,255,255,.6)">Batch A leaves the hub in</div><div class="clock" id="clock">00:38:20</div></div>
+      <div class="bar"><i></i></div>
+      <div style="font-size:14px"><b>42 of 57</b> orders QCO-checked · <b style="color:#ffb27a">9 still on the floor</b></div>
+    </div>
+    <div class="kanban" id="kanban"></div>
+    <p class="muted" style="font-size:12.5px;margin-top:10px">Green labels show the customer milestone each existing stage produces. Gift orders are flagged so QCO and floor leave invoices and price tags out of the bag (§11.4).</p>
+  </section>
+
+  <section id="v-fleet" hidden>
+    <div class="grid g4" style="margin-bottom:16px">
+      <div class="card kpi"><span>Drivers on trip</span><b>21</b><span>of 38 · Batch A · Lagos</span></div>
+      <div class="card kpi"><span>Stops in batch</span><b>57</b><span>31 delivered · 26 to go</span></div>
+      <div class="card kpi"><span>At-risk stops</span><b style="color:var(--warn)">4</b><span>ETA past window end + 10 min</span></div>
+      <div class="card kpi"><span>Silent drivers</span><b style="color:var(--red)">2</b><span>no ping for 60 s+ on trip</span></div>
+    </div>
+    <div class="fleet">
+      <div class="map"><svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid slice" id="fleet-map"></svg>
+        <div class="legend"><span style="--c:#5bd16b">On time</span><span style="--c:#fc6a05">At risk</span><span style="--c:#ff4d6a">Late</span><span style="--c:#8a8578">Silent</span></div>
+        <span class="poll-chip">GET /v1/fleet?region=LG&amp;batch=A · 5 s</span>
+        <span class="attr" style="background:rgba(0,0,0,.5);color:#aaa">© OpenStreetMap contributors</span></div>
+      <div>
+        <div class="card">
+          <div class="card-h"><h3>At-risk stops</h3><span class="tag warn">4</span></div>
+          <div id="risk"></div>
+          <p class="muted" style="font-size:12px;margin:8px 0 0">Premium orders rank first. Reassigning uses the existing assignment flow; ETAs on both trips are recomputed, and customers whose ETA moves by more than 20 min get one update.</p>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <div class="card-h"><h3>Silent drivers</h3><span class="tag bad">2</span></div>
+          <div class="risk-row"><div class="w"><b>Emeka · 8 stops left</b><div>Last ping 3 min ago · wake-up push sent · customers see “location temporarily unavailable”</div></div><button class="btn sm" onclick="toast('Calling Emeka: check the app is open and the setup checklist is done')">Call</button></div>
+          <div class="risk-row"><div class="w"><b>Bola · 5 stops left</b><div>Last ping 2 min ago · low-signal area, offline buffer will sync</div></div><button class="btn sm" onclick="toast('Calling Bola')">Call</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-eod" hidden>
+    <div class="grid g4" style="margin-bottom:16px">
+      <div class="card kpi"><span>Delivered in window</span><b>84%</b><span>Batch A · baseline 79.5%</span></div>
+      <div class="card kpi"><span>Real-time delivery events</span><b>97%</b><span>baseline 58% · target ≥ 98%</span></div>
+      <div class="card kpi"><span>Failed / carried over</span><b>3</b><span>2 not available · 1 address problem</span></div>
+      <div class="card kpi"><span>ETA error (p80, next stop)</span><b>8 min</b><span>target ≤ 10 min</span></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>Driver adherence</h3><span class="muted" style="font-size:12.5px">For coaching, not penalties, during the pilot (§8.2)</span></div>
+      <table class="t"><thead><tr><th>Driver</th><th>Stops</th><th>Trip time with fresh location</th><th>Stops with real arrival + delivery events</th><th>PoD photo</th></tr></thead><tbody id="adh"></tbody></table>
+    </div>
+  </section>
+</main>
+
+<script src="assets/app.js"></script>
+<script>
+const COLS = [
+  ['Procurement', 'Sourcing fresh items', [['#48241', 'Ikoyi', 'item unavailable', 'late'], ['#48244', 'Yaba', '12 min']]],
+  ['QCI', 'Sourcing fresh items', [['#48236', 'Lekki', '6 min'], ['#48238', 'VI', '9 min']]],
+  ['Floor', 'Packing your order', [['#48226', 'Ajah · cleaning', '31 min', 'risk'], ['#48229', 'Ikate · cutting', '18 min'], ['#48231', 'Oniru', '11 min'], ['#48233', 'Lekki', '4 min']]],
+  ['QCO', 'Quality checked', [['#48219', 'VI', '3 min'], ['#48222', 'VI', '7 min']]],
+  ['Logistics', 'Driver assigned', [['#48207', 'Lekki · 🎁', 'Tunde · stop 3'], ['#48213', 'Lekki', 'Tunde · stop 4'], ['#48216', 'Oniru', 'Tunde · stop 5']]],
+  ['Driver', 'Out for delivery', [['#48198', 'Ikoyi', 'enroute'], ['#48201', 'Ikoyi', 'enroute'], ['#48205', 'VI', 'accepted']]],
+];
+$('#kanban').innerHTML = COLS.map(([h, ms, bags]) => `<div class="col"><h4>${h}<span>${bags.length + (h === 'Floor' ? 5 : 0)}</span></h4><div class="maps">→ ${ms}</div>
+  ${bags.map(b => `<div class="bag ${b[3] || ''}"><b>${b[0]}</b><div class="m"><span>${b[1]}</span><span>${b[2]}</span></div></div>`).join('')}
+  ${h === 'Floor' ? '<div class="muted" style="font-size:12px;text-align:center">+5 more</div>' : ''}</div>`).join('');
+
+let secs = 38 * 60 + 20;
+setInterval(() => { secs = Math.max(0, secs - 1); $('#clock').textContent = [Math.floor(secs / 3600), Math.floor(secs % 3600 / 60), secs % 60].map(n => String(n).padStart(2, '0')).join(':'); }, 1000);
+
+const drivers = [[180,300,'#5bd16b'],[260,250,'#5bd16b'],[380,200,'#5bd16b'],[420,370,'#fc6a05'],[540,370,'#5bd16b'],[600,240,'#5bd16b'],[650,395,'#ff4d6a'],[720,300,'#fc6a05'],[120,180,'#5bd16b'],[470,120,'#5bd16b'],[300,410,'#8a8578'],[700,180,'#8a8578'],[560,150,'#5bd16b'],[90,420,'#5bd16b'],[230,120,'#5bd16b'],[640,330,'#5bd16b']];
+$('#fleet-map').innerHTML = baseMap({ dark: true }) + drivers.map(([x, y, c]) => `<g><circle cx="${x}" cy="${y}" r="14" fill="${c}" opacity=".18"/><circle cx="${x}" cy="${y}" r="7" fill="${c}" stroke="#0d0c0a" stroke-width="2"/></g>`).join('')
+  + `<path d="M420 370 C470 380 520 400 600 410" stroke="#fc6a05" stroke-width="2.5" stroke-dasharray="4 5" fill="none"/><circle cx="600" cy="410" r="5" fill="#fff"/>`;
+const RISK = [['#48173 · premium', 'Ajah · Sola, stop 6', 'ETA 12:25 · window ends 12:00'], ['#48226', 'Ajah · Sola, stop 7', 'ETA 12:20 · window ends 12:00'], ['#48180', 'VI · Musa, stop 8', 'ETA 12:14 · window ends 12:00']];
+$('#risk').innerHTML = RISK.map(r => `<div class="risk-row"><div class="w"><b>${r[0]}</b><div>${r[1]} · ${r[2]}</div></div><button class="btn sm amber" onclick="this.textContent='Moved ✓';this.disabled=true;toast('Moved to Tunde through the existing assignment flow. ETAs recomputed on both trips')">Reassign</button></div>`).join('')
+  + '<div class="muted" style="font-size:12px;margin-top:8px">+1 more</div>';
+const ADH = [['Tunde', 7, 99, 100, 100], ['Sola', 9, 94, 89, 100], ['Musa', 8, 91, 88, 88], ['Emeka', 8, 62, 75, 75], ['Bola', 6, 81, 100, 100]];
+$('#adh').innerHTML = ADH.map(a => `<tr><td><b>${a[0]}</b></td><td>${a[1]}</td>${a.slice(2).map(v => `<td><span class="tag ${v >= 90 ? 'ok' : v >= 80 ? 'warn' : 'bad'}">${v}%</span></td>`).join('')}</tr>`).join('');
+$('#view-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; $$('#view-seg button').forEach(x => x.classList.toggle('on', x === b)); ['floor', 'fleet', 'eod'].forEach(v => $('#v-' + v).hidden = b.dataset.v !== v); };
+</script>
+</body>
+</html>

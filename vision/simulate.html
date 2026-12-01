@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulation · PricePally Logistics</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+/* ── simulator shell ── */
+body.simbody{height:100vh;height:100dvh;overflow:hidden;background:var(--night);display:flex;flex-direction:column}
+.simbar{display:flex;align-items:center;gap:12px;padding:0 14px;height:56px;background:var(--night);color:#fff;flex:none}
+.simbar .logo{color:#fff}
+.simbar .logo small{color:rgba(255,255,255,.55)}
+.simpill{font:600 10.5px var(--mono);letter-spacing:.5px;text-transform:uppercase;color:var(--amber);border:1px solid rgba(250,184,20,.4);border-radius:99px;padding:3px 9px;white-space:nowrap}
+.views{display:inline-flex;background:rgba(255,255,255,.07);border-radius:10px;padding:3px;gap:2px}
+.views button{border:0;background:transparent;color:rgba(255,255,255,.72);padding:6px 11px;border-radius:8px;font-size:13px;font-weight:600;white-space:nowrap}
+.views button:hover{color:#fff}
+.views button.on{background:#fff;color:var(--ink)}
+.views kbd{font:10px var(--mono);opacity:.45;margin-left:5px}
+.simbar .sp{flex:1}
+.ctrl{display:flex;align-items:center;gap:6px}
+.ibtn{width:34px;height:34px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff;display:grid;place-items:center;font-size:13px;padding:0}
+.ibtn:hover{background:rgba(255,255,255,.13)}
+.ibtn.play{background:var(--amber);border-color:var(--amber);color:var(--ink);font-size:14px}
+.speed{display:inline-flex;gap:2px;background:rgba(255,255,255,.07);border-radius:9px;padding:3px}
+.speed button{border:0;background:transparent;color:rgba(255,255,255,.62);font:600 12px var(--mono);padding:5px 8px;border-radius:7px}
+.speed button.on{background:rgba(255,255,255,.17);color:#fff}
+.clock{font:600 16px var(--mono);color:#fff;min-width:96px;text-align:right;line-height:1.15}
+.clock small{display:block;font-size:10.5px;color:rgba(255,255,255,.5);font-weight:500}
+.simbar a.lnk,.simbar button.lnk{color:rgba(255,255,255,.75);text-decoration:none;font-size:13px;font-weight:600;white-space:nowrap;padding:7px 9px;border-radius:8px;border:0;background:transparent}
+.simbar a.lnk:hover,.simbar button.lnk:hover{background:rgba(255,255,255,.08);color:#fff}
+.simbar button.lnk.on{background:rgba(255,255,255,.12);color:#fff}
+.simbar a.next{background:var(--orange);color:#fff}
+.simbar a.next:hover{background:var(--orange2)}
+.scrub{display:flex;align-items:center;gap:12px;padding:2px 14px 9px;background:var(--night);color:rgba(255,255,255,.55);font-size:12px;flex:none}
+.scrub input[type=range]{flex:1;accent-color:var(--amber);min-width:120px}
+.jumps{display:flex;gap:4px;overflow:auto;scrollbar-width:none}
+.jumps button{border:1px solid rgba(255,255,255,.15);background:transparent;color:rgba(255,255,255,.8);font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.jumps button:hover{border-color:var(--amber);color:#fff}
+.jumps button.past{color:rgba(255,255,255,.38);border-color:rgba(255,255,255,.08)}
+#stage{position:relative;flex:1;min-height:0;display:flex;background:var(--bg);border-radius:14px 14px 0 0;overflow:hidden}
+#view{position:relative;flex:1;min-width:0;overflow:auto}
+.events{width:350px;flex:none;border-left:1px solid var(--line);background:var(--panel2);display:flex;flex-direction:column;min-height:0}
+.events[hidden]{display:none}
+.events header{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+.events header b{font-size:14px}
+.events header p{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.ev-list{flex:1;overflow:auto;padding:8px 10px 20px}
+.ev{display:grid;grid-template-columns:44px 1fr;gap:4px 8px;padding:7px 6px;border-bottom:1px solid var(--line);font-size:12.5px}
+.ev .tm{font:600 11.5px var(--mono);color:var(--muted)}
+.ev .src{display:inline-block;font:600 10px var(--mono);padding:1px 6px;border-radius:4px;margin-right:6px;text-transform:uppercase}
+.ev.fresh{background:#fff8e3}
+.src.ops{background:#e7eefc;color:#2a4ea0}.src.trk{background:var(--cream);color:var(--amber-deep)}.src.med{background:#efe8fb;color:#5b34a6}
+.src.drv{background:var(--green-bg);color:var(--green)}.src.sf{background:#e3f4f6;color:#16707e}.src.sup{background:var(--warn-bg);color:var(--warn)}.src.adm{background:var(--red-bg);color:var(--red)}
+.cross{position:absolute;inset:0;display:grid;place-items:center;z-index:30;background:rgba(14,13,13,.45)}
+.cross .card{max-width:460px}
+
+/* ── customer: full-screen tracking ── */
+.cv{position:absolute;inset:0}
+.cv-map{position:absolute;inset:0;background:#f2f1ec}
+.cv-map svg{width:100%;height:100%;display:block}
+.cv-map .attr{position:absolute;left:10px;bottom:8px;font-size:10.5px;color:var(--muted);background:rgba(255,255,255,.85);padding:1px 6px;border-radius:4px}
+.cv-mapnote{position:absolute;left:20px;top:20px;max-width:330px;background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13.5px;box-shadow:var(--shadow)}
+.cv-mapnote:empty{display:none}
+.cv-mapnote b{display:block;font-size:14.5px;margin-bottom:2px}
+.cv-sheet{position:absolute;top:16px;right:16px;bottom:16px;width:410px;background:#fff;border-radius:18px;box-shadow:0 20px 60px -20px rgba(14,13,13,.35),0 0 0 1px rgba(14,13,13,.05);overflow:auto;padding:18px 20px 22px}
+.cv-top{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.cv-top img{width:20px}
+.cv-top b{font-size:15px}
+.simtag{margin-left:auto;font:600 10.5px var(--mono);color:var(--muted);border:1px dashed var(--line2);border-radius:6px;padding:2px 7px;white-space:nowrap}
+.cv-aud{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin-bottom:12px}
+.cv-aud .seg button{padding:4px 9px;font-size:12px}
+.cv-status{display:flex;align-items:center;gap:8px}
+.cv-status .oid{font:500 13px var(--mono);color:var(--muted)}
+.cv h2{font-size:29px;letter-spacing:-.8px;margin:6px 0 4px;line-height:1.1}
+.cv .eta{font-size:15px;color:var(--ink2)}
+.cv .eta small{display:block;color:var(--muted);font-size:12.5px;margin-top:3px}
+.progress{display:flex;gap:4px;margin:16px 0 6px}
+.progress i{flex:1;height:5px;border-radius:3px;background:var(--line)}
+.progress i.d{background:var(--green)}.progress i.n{background:var(--orange)}.progress i.x{background:var(--red)}
+.poll{font-family:var(--mono);font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px;margin-top:6px}
+.poll i{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
+.poll.live i{animation:blinkdot 1.2s infinite}
+@keyframes blinkdot{50%{opacity:.25}}
+.subcard{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px}
+.subcard h4{margin:0 0 4px;font-size:15px}
+.subcard p{margin:0;font-size:13px;color:var(--muted)}
+.driverrow{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.avatar{width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,var(--amber),var(--orange));display:grid;place-items:center;color:#fff;font-weight:700;font-size:18px;flex:none}
+.driverrow .who{flex:1;min-width:150px}
+.driverrow .who b{display:block;font-size:15px}
+.driverrow .who span{font-size:12.5px;color:var(--muted)}
+.plate{font-family:var(--mono);font-size:11.5px;border:1.5px solid var(--ink);border-radius:5px;padding:0 5px;background:#fff}
+.banner{border-radius:12px;padding:11px 13px;font-size:13.5px;margin-bottom:12px}
+.banner.gift{background:var(--cream);border:1px solid #f3dfa6}
+.banner.ex{background:var(--red-bg);border:1px solid #f6c9d3}
+.big-count{font:700 30px var(--mono);letter-spacing:-1px;color:var(--red)}
+.btn.hl{box-shadow:0 0 0 3px rgba(252,106,5,.3)}
+.stars{display:flex;gap:3px;font-size:24px;color:var(--line2)}
+.stars span.on{color:var(--amber)}
+.sec-h{font-size:14px;font-weight:650;margin:20px 0 10px;display:flex;justify-content:space-between;align-items:baseline}
+.sec-h span{font-size:12px;color:var(--muted);font-weight:500}
+.rows>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.rows>div:last-child{border-bottom:0}
+.rows span{color:var(--muted)}
+.rows b{text-align:right;font-weight:600}
+.cv-notifs{position:absolute;left:20px;bottom:30px;display:flex;flex-direction:column;gap:8px;width:330px;z-index:5}
+.notif{background:rgba(255,255,255,.97);border-radius:14px;padding:10px 12px;box-shadow:0 12px 30px -12px rgba(0,0,0,.35);font-size:13px;animation:nin .35s ease-out;border:1px solid var(--line)}
+.notif .from{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);margin-bottom:2px}
+.notif .from i{width:16px;height:16px;border-radius:4px;background:#25d366;display:inline-block}
+.notif .from i.push{background:var(--amber)}
+.notif .from i.sms{background:#7b8794}
+.notif.out{opacity:0;transform:translateY(8px);transition:all .4s}
+@keyframes nin{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+
+/* ── driver ── */
+.dv{display:grid;grid-template-columns:auto 1fr;gap:22px;padding:20px;min-height:100%}
+.dv .phone .screen{height:min(680px,calc(100vh - 200px))}
+.dv-right{display:flex;flex-direction:column;gap:14px;min-width:0}
+.dv-map{flex:1;min-height:320px}
+.stopcard{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.stopcard .lbl2{font:600 10.5px var(--mono);color:var(--orange);text-transform:uppercase;letter-spacing:.4px}
+.stopcard b{display:block;font-size:16px;margin:2px 0}
+.stopcard p{margin:0 0 10px;font-size:12.5px;color:var(--muted)}
+.stopbtns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.stopbtns .btn{justify-content:center;padding:8px 6px;font-size:12.5px}
+.stoplist{list-style:none;margin:0;padding:0}
+.stoplist li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.stoplist .n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:600 11px var(--mono);background:var(--panel2);flex:none}
+.stoplist li.done .n{background:var(--green);color:#fff}
+.stoplist li.cur .n{background:var(--orange);color:#fff}
+.stoplist li.done span{color:var(--faint);text-decoration:line-through}
+.locbar{margin-top:10px;font-size:11.5px;padding:8px 10px;border-radius:9px;background:var(--green-bg);color:var(--green);font-weight:600}
+.locbar.off{background:var(--panel2);color:var(--muted)}
+.tele{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.tele .card b{display:block;font-size:20px;letter-spacing:-.4px}
+.tele .card span{font-size:12px;color:var(--muted)}
+
+/* ── support ── */
+.sv{display:grid;grid-template-columns:1.5fr 1fr;gap:18px;padding:20px}
+.adminbar{grid-column:1/-1;display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.adminbar b{color:var(--ink)}
+.minimap{height:180px;margin:12px 0}
+.srcchip{font:600 10px var(--mono);padding:1px 5px;border-radius:4px;margin-left:6px;text-transform:uppercase}
+.msg{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.msg:last-child{border-bottom:0}
+.msg .tm{font:600 11.5px var(--mono);color:var(--muted);width:42px;flex:none}
+.chat{display:flex;flex-direction:column;gap:8px;background:#efeae2;border-radius:12px;padding:12px;min-height:90px}
+.bub{max-width:85%;padding:8px 10px;border-radius:10px;font-size:13px;background:#fff;box-shadow:0 1px 1px rgba(0,0,0,.06)}
+.bub.me{align-self:flex-end;background:#d9fdd3}
+.bub small{display:block;font-size:10.5px;color:var(--muted);text-align:right}
+.fresh-ok{color:var(--green);font-weight:600}.fresh-bad{color:var(--red);font-weight:600}
+
+/* ── operations ── */
+.ov{display:grid;grid-template-columns:1fr 400px;gap:18px;padding:20px;min-height:100%}
+.ov-map{aspect-ratio:8/5;align-self:start}
+.ov-side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpis .card{padding:12px 14px}
+.kpis b{display:block;font-size:24px;letter-spacing:-.6px}
+.kpis span{font-size:12px;color:var(--muted)}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.legend{position:absolute;left:10px;top:10px;background:rgba(255,255,255,.92);border-radius:9px;padding:7px 10px;font-size:11.5px;display:flex;gap:10px;border:1px solid var(--line)}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px;background:var(--c)}
+
+/* ── admin ── */
+.av{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;padding:20px}
+.set{display:grid;grid-template-columns:1fr 190px;gap:6px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.set:last-child{border-bottom:0}
+.set b{font-size:14px}
+.set p{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.set .val{font:600 12px var(--mono);color:var(--orange)}
+.set select,.set input[type=range]{width:100%}
+.audit{font-size:12.5px}
+.audit div{padding:7px 0;border-bottom:1px solid var(--line)}
+.audit div:last-child{border-bottom:0}
+
+@media (max-width:1180px){.views kbd,.simbar .hide-m{display:none}.events{width:300px}}
+@media (max-width:620px){#speed,.simpill,.simbar .logo small{display:none}.clock{min-width:0}}
+@media (max-width:960px){
+  .simbar{height:auto;flex-wrap:wrap;padding:8px 12px;gap:8px}
+  .cv-sheet{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:58%}
+  .cv-notifs{top:12px;bottom:auto;left:12px;right:12px;width:auto}
+  .cv-mapnote{display:none}
+  .dv,.sv,.ov,.av{grid-template-columns:1fr}
+  .events{position:absolute;right:0;top:0;bottom:0;z-index:20;box-shadow:-20px 0 40px -20px rgba(0,0,0,.3)}
+  .tele{grid-template-columns:1fr 1fr}
+}
+</style>
+</head>
+<body class="simbody" data-page="sim" data-chrome="none">
+
+<div class="simbar">
+  <a class="logo" href="index.html" title="Home"><img src="assets/logo.svg" alt="">PricePally<small>Logistics</small></a>
+  <span class="simpill">Simulation</span>
+  <div class="views" id="views" role="tablist" aria-label="Simulation view">
+    <button data-v="customer">Customer<kbd>1</kbd></button><button data-v="driver">Driver<kbd>2</kbd></button><button data-v="support">Support<kbd>3</kbd></button><button data-v="ops">Operations<kbd>4</kbd></button><button data-v="admin">Admin<kbd>5</kbd></button>
+  </div>
+  <div class="sp"></div>
+  <div class="ctrl">
+    <button class="ibtn" id="restart" title="Restart (R)">⏮</button>
+    <button class="ibtn play" id="play" title="Play / pause (space)">⏸</button>
+    <div class="speed" id="speed" title="Simulation speed"><button data-s="auto">Auto</button><button data-s="1">1×</button><button data-s="10">10×</button><button data-s="60">60×</button><button data-s="300">300×</button></div>
+    <div class="clock" id="clock"></div>
+  </div>
+  <button class="lnk" id="ev-btn" title="Show what the systems do behind each screen (E)">System events</button>
+  <a class="lnk next" id="next-link" href="track.html">Customers →</a>
+</div>
+<div class="scrub">
+  <span id="scrub-l">05:30</span><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Simulation time"><span id="scrub-r">11:15</span>
+  <div class="jumps" id="jumps"></div>
+</div>
+
+<div id="stage">
+  <div id="view"></div>
+  <aside class="events" id="events" hidden>
+    <header><b>System events</b><p>What happens behind the screens: ops backend, tracking-service, Medusa, drivers app. Newest first.</p></header>
+    <div class="ev-list" id="ev-list"></div>
+  </aside>
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+// ════════════════════════════════════════════════════════════════════
+// One simulated delivery morning (Thursday, Lagos). Times are minutes after midnight.
+// Every view reads the same state, so switching views shows the same moment.
+// Illustrative only: no API is called and the order is not real.
+// ════════════════════════════════════════════════════════════════════
+const params = new URLSearchParams(location.search);
+const NUM = parseOrderId(params.get('id')) || '48213';
+const DEMO = DEMO_ORDERS[NUM];
+const START = 330, END = 675;                       // 05:30 → 11:15
+const T = { SOURCING: 340, SUBST: 395, PACKING: 410, QC: 475, ASSIGNED: 520, OUT: 550 };
+const WINDOW = ['08:00', '12:00'];
+const fmt = m => { m = Math.max(0, m); const h = Math.floor(m / 60) % 24, mm = Math.floor(m % 60); return String(h).padStart(2, '0') + ':' + String(mm).padStart(2, '0'); };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Admin settings that shape the simulation (TECHNICAL.md CFG-). Changed live in the Admin view.
+const S = { N: 2, nearbyMin: 5, pollNear: 3, pollOut: 15, pollPre: 60, etaMode: 'range', etaRange: 10, contact: 'whatsapp', waitMin: 7, pod: 'photo' };
+const DEFAULTS = Object.assign({}, S);
+const scenario = { notHome: !!(DEMO && DEMO.state === 'exception'), aud: DEMO && DEMO.gift ? 'recipient' : 'buyer' };
+
+// ── geometry: the hub, six stops on Tunde's trip, the roads between them ──
+const HUB = [340, 112];
+const STOPS = [
+  { name: 'Sabo, Yaba', who: 'Kunle A.' }, { name: 'Alagomeji', who: 'Mrs Bello' }, { name: 'Obalende', who: 'Ifeoma N.' },
+  { name: 'Lekki Phase 1', who: 'Ada O.', me: true }, { name: 'Admiralty Way', who: 'Tobi F.' }, { name: 'Ikate', who: 'Grace E.' }];
+const LEGS = [
+  [[340, 112], [346, 160], [352, 205]],
+  [[352, 205], [362, 250], [372, 292]],
+  [[372, 292], [380, 330], [392, 370], [420, 385], [446, 390]],
+  [[446, 390], [500, 397], [555, 405], [600, 410]],
+  [[600, 410], [650, 402], [690, 398]],
+  [[690, 398], [725, 395], [758, 388]]];
+const ME = 3, TRAFFIC = [0.7, 0.75, 0.9, 1.0, 1.1, 1.1], SERVICE = [7, 6, 8, 3, 6, 6];
+const SPEED = 9, ETA_SPEED = 8, ETA_SERVICE = 6;          // px per minute; the heuristic ETA is slightly optimistic, like a real one
+STOPS.forEach((s, i) => s.pt = LEGS[i][LEGS[i].length - 1]);
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const plen = pts => pts.slice(1).reduce((a, p, i) => a + dist(p, pts[i]), 0);
+const along = (pts, d) => {
+  for (let i = 1; i < pts.length; i++) { const L = dist(pts[i - 1], pts[i]); if (d <= L) { const f = L ? d / L : 0; return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f]; } d -= L; }
+  return pts[pts.length - 1].slice();
+};
+const LEGLEN = LEGS.map(plen), CUM = LEGLEN.reduce((a, l) => (a.push(a[a.length - 1] + l), a), [0]);
+
+// ── the plan for this run (rebuilt when a setting or the scenario changes) ──
+let P = null, EVENTS = [];
+function buildPlan() {
+  const segs = [], stopT = []; let t = T.OUT;
+  for (let i = 0; i < STOPS.length; i++) {
+    const dur = LEGLEN[i] / (SPEED * TRAFFIC[i]);
+    segs.push({ type: 'drive', leg: i, t0: t, t1: t + dur }); t += dur;
+    const st = { arr: t }; let svc = SERVICE[i];
+    if (i === ME && scenario.notHome) {
+      st.na = t + 1;
+      if (S.waitMin >= 3.5) { st.coming = t + 4.5; svc = 6.5; st.del = t + svc; }
+      else { svc = 1 + S.waitMin; st.left = t + svc; st.del = null; }
+    } else st.del = t + svc;
+    segs.push({ type: 'stop', i, t0: t, t1: t + svc }); t += svc; st.dep = t;
+    stopT.push(st);
+  }
+  P = { segs, stopT, end: t };
+  P.firstEta = eta(T.OUT + 0.01);
+  P.nearbyT = null;
+  for (let x = T.OUT; x < stopT[ME].arr; x += 0.05) if (stopsBefore(x) === 0 && eta(x) - x <= S.nearbyMin) { P.nearbyT = x; break; }
+  if (P.nearbyT === null) P.nearbyT = stopT[ME].arr - 0.2;
+  P.visibleT = null;
+  for (let x = T.OUT; x < stopT[ME].arr; x += 0.05) if (stopsBefore(x) <= S.N) { P.visibleT = x; break; }
+  EVENTS = buildEvents();
+}
+function segAt(t) { for (const s of P.segs) if (s.type !== 'end' && t >= s.t0 && t < s.t1) return s; return null; }
+function driverPos(t) {
+  if (t < T.OUT) return HUB.slice();
+  const s = segAt(t);
+  if (!s) return STOPS[STOPS.length - 1].pt.slice();
+  if (s.type === 'stop') return STOPS[s.i].pt.slice();
+  return along(LEGS[s.leg], LEGLEN[s.leg] * (t - s.t0) / (s.t1 - s.t0));
+}
+function travelled(t) {
+  if (t < T.OUT) return 0;
+  const s = segAt(t);
+  if (!s) return CUM[CUM.length - 1];
+  if (s.type === 'stop') return CUM[s.i + 1];
+  return CUM[s.leg] + LEGLEN[s.leg] * (t - s.t0) / (s.t1 - s.t0);
+}
+function stopsBefore(t) { let n = 0; for (let i = 0; i < ME; i++) if (t < P.stopT[i].dep) n++; return n; }
+function eta(t) {                                     // tracking-service heuristic: distance ÷ speed + service time per stop
+  const me = P.stopT[ME];
+  if (t >= me.arr) return me.arr;
+  let rem = (CUM[ME + 1] - travelled(t)) / ETA_SPEED;
+  for (let i = 0; i < ME; i++) { const st = P.stopT[i]; if (t < st.arr) rem += ETA_SERVICE; else if (t < st.dep) rem += Math.max(0.5, ETA_SERVICE - (t - st.arr)); }
+  return t + rem;
+}
+function phase(t) {
+  const me = P.stopT[ME];
+  if (t < T.OUT) return 'pre';
+  if (me.del !== null && t >= me.del) return 'delivered';
+  if (me.left && t >= me.left) return 'missed';
+  if (me.coming && t >= me.coming) return 'coming';
+  if (me.na && t >= me.na) return 'na';
+  if (t >= me.arr) return 'arrived';
+  return stopsBefore(t) === 0 ? 'next' : 'out';
+}
+const visible = t => { const ph = phase(t); return ['out', 'next', 'arrived', 'na', 'coming'].includes(ph) && stopsBefore(t) <= S.N; };
+const watched = t => ['next', 'arrived', 'na', 'coming'].includes(phase(t)) || (phase(t) === 'out' && visible(t));
+function pingInterval(t) {                            // drivers app: demand-driven sampling (CFG-03)
+  if (t < T.OUT || t >= P.end) return 0;
+  const s = segAt(t); if (s && s.type === 'stop') return 20;
+  return watched(t) ? 3 : 5;
+}
+function pollInterval(t) {                            // tracking page: next_poll_s from the snapshot (CFG-02)
+  const ph = phase(t);
+  if (ph === 'pre') return S.pollPre;
+  if (ph === 'delivered' || ph === 'missed') return 0;
+  return ph === 'out' ? S.pollOut : S.pollNear;
+}
+function etaText(t, short) {
+  if (S.etaMode === 'window') return `between ${WINDOW[0]} and ${WINDOW[1]}`;
+  const e = eta(t);
+  if (S.etaMode === 'exact') return fmt(e);
+  const half = stopsBefore(t) === 0 ? 3 : S.etaRange / 2;
+  return `${fmt(e - half)} – ${fmt(e + half)}`;
+}
+
+// ── what the systems do, in order (shown in "System events", support's message log and customer notifications) ──
+function buildEvents() {
+  const E = [], me = P.stopT[ME];
+  const add = (t, src, text, msg) => E.push({ t, src, text, msg });
+  add(T.SOURCING, 'ops', 'Stage → SOURCING (aggregator). Published to the tracking-service.');
+  add(T.SOURCING + 0.02, 'trk', 'Milestone “Sourcing fresh items”. Snapshot rebuilt; no message (not a key milestone in the channel matrix).');
+  add(T.SUBST, 'ops', 'Substitution recorded by the purchasing officer: Ugu → Spinach.');
+  add(T.PACKING, 'ops', 'Stage → PACKING (floor). Customer milestone “Packing your order”.');
+  add(T.QC, 'ops', 'Stage → QC passed (QCO). Customer milestone “Quality checked”.');
+  add(T.ASSIGNED, 'ops', `Assigned to Tunde by the logistics admin: trip of ${STOPS.length} stops, this order is stop ${ME + 1}.`);
+  add(T.ASSIGNED + 0.02, 'trk', 'trip-sync pulled Tunde’s stops (trip_version 1).');
+  add(T.OUT, 'drv', 'Tunde started the trip. Background location on, every 5 s while moving.');
+  add(T.OUT + 0.02, 'ops', 'Stage → OUT FOR DELIVERY.');
+  add(T.OUT + 0.05, 'trk', `First ETA for stop ${ME + 1}: ${fmt(P.firstEta)}. Calls Medusa tracking-event (out_for_delivery).`);
+  add(T.OUT + 0.1, 'med', 'Sent “Out for delivery” by WhatsApp and push, with the tracking link.',
+    { ch: 'whatsapp', title: 'PricePally', body: `Your order #${NUM} is on its way with Tunde. Follow it live: pricepally.com/t/k7Qx…` });
+  if (P.visibleT !== null && P.visibleT <= T.OUT + 0.06) add(T.OUT + 0.12, 'trk', `Stop ${ME + 1} is within ${S.N} stops: the driver’s position is visible on the link.`);
+  for (let i = 0; i < STOPS.length; i++) {
+    const st = P.stopT[i];
+    if (i === ME) continue;
+    add(st.arr, 'drv', `Arrived at stop ${i + 1} (${STOPS[i].name}): geofence, 100 m.`);
+    add(st.dep, 'drv', `Delivered stop ${i + 1}. Photo proof uploaded.`);
+    if (i < ME) {
+      const left = ME - i - 1;
+      add(st.dep + 0.02, 'trk', `${left} stop${left === 1 ? '' : 's'} before stop ${ME + 1}. ETA now ${fmt(eta(st.dep + 0.02))}.`);
+      if (left === S.N && left > 0) add(st.dep + 0.03, 'trk', `Stop ${ME + 1} is now within ${S.N} stops: the driver’s position is visible on the link.`);
+      if (left === 0) add(st.dep + 0.04, 'trk', `Customer is next: page polls every ${S.pollNear} s, driver pings every 3 s while watched.`);
+    }
+  }
+  if (me.del === null || me.del > 575.7) {
+    add(575, 'sup', 'Inbound WhatsApp: “Hi, where is my order?”');
+    add(575.7, 'sup', 'Answered from the tracking widget in 41 s; link resent.');
+  }
+  add(P.nearbyT, 'trk', `Driver ≤ ${S.nearbyMin} min away → “nearby” (sent once per order).`);
+  add(P.nearbyT + 0.05, 'med', 'Sent “Driver nearby” by WhatsApp and push.',
+    { ch: 'push', title: 'Tunde is nearby', body: `About ${S.nearbyMin} minutes away. Please be ready at the gate.` });
+  add(me.arr, 'drv', `Auto-arrived at stop ${ME + 1} (geofence 100 m).`);
+  if (me.na) {
+    add(me.na, 'drv', `Marked “customer not available” after calling. Wait timer ${S.waitMin}:00 (CFG-13).`);
+    add(me.na + 0.05, 'med', 'Sent “Your driver is at your gate” by WhatsApp and SMS.',
+      { ch: 'sms', title: 'PricePally', body: 'Your driver is at your gate and couldn’t reach you. Open your link to tell them you’re coming.' });
+    if (me.coming) add(me.coming, 'sf', 'Customer tapped “I’m coming now” on the tracking page. Driver notified.');
+    if (me.left) {
+      add(me.left, 'drv', 'Wait timer ended. Tunde moved on to the next stop.');
+      add(me.left + 0.05, 'med', 'Sent “We missed you. Support will call to arrange a new delivery.”',
+        { ch: 'whatsapp', title: 'PricePally', body: 'We missed you today. Our support team will call to arrange a new delivery.' });
+      add(me.left + 0.1, 'sup', 'Re-attempt policy (same trip, then support): reschedule task created.');
+    }
+  }
+  if (me.del !== null) {
+    add(me.del, 'drv', `Delivered stop ${ME + 1}. Photo proof uploaded.`);
+    add(me.del + 0.02, 'ops', 'Stage → DELIVERED, recorded by the driver as it happened.');
+    add(me.del + 0.04, 'trk', `stop_result: arrived ${fmt(me.arr)}, delivered ${fmt(me.del)}, first ETA ${fmt(P.firstEta)} (error ${Math.round(me.arr - P.firstEta)} min).`);
+    add(me.del + 0.1, 'med', 'Sent “Delivered” with the photo.',
+      { ch: 'whatsapp', title: 'PricePally', body: `Delivered at ${fmt(me.del)}, inside your ${WINDOW[0]}–${WINDOW[1]} window. Photo and rating on your link.` });
+    add(me.del + 4, 'sf', 'Customer rated the delivery 5★. Visible to support.');
+  }
+  add(P.end, 'drv', 'Trip complete. Location reporting off.');
+  return E.sort((a, b) => a.t - b.t);
+}
+
+// ── the rest of the fleet, for the operations map ──
+const FLEET = [
+  { name: 'Bola', loop: [[180, 300], [120, 250], [90, 180], [150, 150], [230, 210], [180, 300]], stops: 7, period: 150, silent: [580, 592] },
+  { name: 'Emeka', loop: [[560, 40], [600, 150], [640, 250], [700, 300], [620, 290], [560, 40]], stops: 8, period: 170, risk: 605 },
+  { name: 'Halima', loop: [[60, 60], [200, 70], [330, 60], [240, 120], [60, 60]], stops: 6, period: 140 },
+  { name: 'Musa', loop: [[700, 80], [740, 180], [760, 300], [690, 160], [700, 80]], stops: 6, period: 160 },
+  { name: 'Chika', loop: [[420, 140], [500, 150], [560, 120], [480, 90], [420, 140]], stops: 5, period: 120 }];
+FLEET.forEach(f => f.len = plen(f.loop));
+function fleetAt(f, t) {
+  const start = T.OUT - 8;
+  let tt = t; const silent = f.silent && t >= f.silent[0] && t < f.silent[1];
+  if (silent) tt = f.silent[0];
+  const frac = clamp((tt - start) / f.period, 0, 1);
+  const pos = t < start ? HUB.slice() : along(f.loop, f.len * frac);
+  return { pos, done: Math.floor(frac * f.stops), silent, risk: f.risk && t >= f.risk && frac < 1, finished: frac >= 1, silentFor: silent ? Math.round(t - f.silent[0]) : 0 };
+}
+
+// ── clock, playback ──
+let t = START, playing = true, speed = 'auto', view = 'customer', lastFrame = 0, prevT = START, showEvents = false;
+const VIEWS = ['customer', 'driver', 'support', 'ops', 'admin'];
+function autoRate() {                                 // simulated seconds per real second
+  const ph = phase(t);
+  if (ph === 'pre') return t < T.ASSIGNED ? 900 : 300;
+  if (ph === 'out') return 60;
+  if (ph === 'delivered' || ph === 'missed') return 120;
+  return 20;
+}
+function startPoint() {
+  const s = DEMO && DEMO.state;
+  if (s === 'preparing') return 400;
+  if (s === 'out') return T.OUT + 1;
+  if (s === 'near') return P.nearbyT - 0.6;
+  if (s === 'delivered') return P.stopT[ME].del + 0.3;
+  if (s === 'exception') return P.stopT[ME].arr - 1;
+  return START;
+}
+const JUMPS = () => [['Order placed', START], ['Packing', T.PACKING - 1], ['Out for delivery', T.OUT - 0.5], ['Driver visible', (P.visibleT || T.OUT) - 0.4], ['You’re next', P.stopT[ME - 1].dep - 0.3], ['Nearby', P.nearbyT - 0.2], [scenario.notHome ? 'At the gate' : 'Arrival', P.stopT[ME].arr - 0.3], ['Delivered', (P.stopT[ME].del || P.stopT[ME].left) - 0.2]];
+
+function setT(v, jump) { t = clamp(v, START, END); if (jump) prevT = t; frame(true); }
+function loop(ts) {
+  const dt = lastFrame ? Math.min(0.1, (ts - lastFrame) / 1000) : 0; lastFrame = ts;
+  if (playing) {
+    const rate = speed === 'auto' ? autoRate() : +speed;
+    t = Math.min(END, t + dt * rate / 60);
+    if (t >= END) { playing = false; updateControls(); }
+  }
+  frame(false);
+  requestAnimationFrame(loop);
+}
+
+// ── shared helpers ──
+function setHTML(el, html) { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } }
+const $v = s => $(s, $('#view'));
+function homePin(x, y, big, m = 1) { return `<g transform="translate(${x},${y}) scale(${m})"><circle r="${big ? 18 : 12}" fill="#fc6a05" opacity=".18" class="pulse"/><path d="M0 0 C-9 -10 -9 -22 0 -24 C9 -22 9 -10 0 0Z" fill="#fc6a05" stroke="#fff" stroke-width="2"/><circle cy="-15" r="3.4" fill="#fff"/></g>`; }
+function driverDot(p, live, silent, m = 1) { return `<g transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)}) scale(${m})">${live ? '<circle r="9" fill="#fab814" opacity=".35" class="pulse"/>' : ''}<circle r="9" fill="${silent ? '#a3a6ab' : '#fab814'}" stroke="#0e0d0d" stroke-width="3"/></g>`; }
+function hubMark(m = 1) { return `<g transform="translate(${HUB[0]},${HUB[1]}) scale(${m})"><rect x="-11" y="-11" width="22" height="22" rx="6" fill="#0e0d0d"/><text y="4.5" text-anchor="middle" font-family="Geist,sans-serif" font-weight="700" font-size="12" fill="#fab814">P</text></g>`; }
+function pathFrom(t, toIdx) {                         // route from the driver's position to stop toIdx
+  const pts = [driverPos(t)]; const s = segAt(t);
+  const leg0 = s ? (s.type === 'drive' ? s.leg : s.i + 1) : STOPS.length;
+  if (s && s.type === 'drive') { const L = LEGS[s.leg], d = LEGLEN[s.leg] * (t - s.t0) / (s.t1 - s.t0); let acc = 0; for (let k = 1; k < L.length; k++) { acc += dist(L[k - 1], L[k]); if (acc > d) pts.push(L[k]); } }
+  for (let l = (s && s.type === 'drive') ? s.leg + 1 : leg0; l <= toIdx; l++) LEGS[l].slice(1).forEach(p => pts.push(p));
+  return pts;
+}
+const ptsAttr = pts => pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+const MILESTONES = () => [
+  ['Order confirmed', -1, 'Wed 18:02'], ['Sourcing fresh items', T.SOURCING], ['Packing your order', T.PACKING], ['Quality checked', T.QC],
+  ['Driver assigned', T.ASSIGNED], ['Out for delivery', T.OUT], ['Driver is nearby', P.nearbyT], ['Delivered', P.stopT[ME].del]];
+const SRCN = { ops: 'ops', trk: 'tracking', med: 'medusa', drv: 'driver app', sf: 'storefront', sup: 'support', adm: 'admin' };
+
+// ════════════════════════ views ════════════════════════
+const V = {};
+
+// ── 1. Customer: the full-screen tracking page ──
+V.customer = {
+  build(el) {
+    el.innerHTML = `<div class="cv">
+      <div class="cv-map"><svg id="cv-svg" viewBox="300 220 400 250" preserveAspectRatio="none">${baseMap()}<g id="cv-layer"></g></svg>
+        <div class="cv-mapnote" id="cv-mapnote"></div><span class="attr">© OpenStreetMap contributors · PMTiles</span></div>
+      <div class="cv-notifs" id="cv-notifs"></div>
+      <aside class="cv-sheet">
+        <div class="cv-top"><img src="assets/logo.svg" alt=""><b>PricePally</b><span class="simtag">Simulation · not a real order</span></div>
+        <div class="cv-aud">Link opened by <div class="seg" id="cv-aud"><button data-a="buyer">Buyer</button><button data-a="recipient">Gift recipient</button></div></div>
+        <div id="cv-banner"></div>
+        <div class="cv-status"><span class="oid">Order #${esc(NUM)}</span><span class="tag dot" id="cv-tag"></span></div>
+        <h2 id="cv-head"></h2><div class="eta" id="cv-eta"></div>
+        <div class="progress" id="cv-prog"></div>
+        <div class="poll" id="cv-poll"></div>
+        <div id="cv-cards"></div>
+        <div class="sec-h">Order progress <span>Lagos time</span></div>
+        <ul class="tl" id="cv-tl"></ul>
+        <div class="sec-h">Delivery details</div>
+        <div class="rows" id="cv-rows"></div>
+      </aside></div>`;
+    $v('#cv-aud').onclick = e => { const b = e.target.closest('button'); if (b) { scenario.aud = b.dataset.a; frame(true); } };
+    this.vb = [300, 220, 400, 250];
+  },
+  update(force) {
+    const ph = phase(t), me = P.stopT[ME], sb = stopsBefore(t), vis = visible(t), recip = scenario.aud === 'recipient';
+    $$('#cv-aud button', $('#view')).forEach(b => b.classList.toggle('on', b.dataset.a === scenario.aud));
+    const home = STOPS[ME].pt, dp = driverPos(t);
+    // camera: follow driver + home when visible; otherwise frame home (and the hub before dispatch)
+    let box;
+    if (vis) { const xs = [dp[0], home[0]], ys = [dp[1], home[1]]; box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
+    else if (ph === 'pre') box = [HUB[0], HUB[1], home[0], home[1]];
+    else box = [home[0] - 40, home[1] - 40, home[0] + 40, home[1] + 40];
+    // Fit the box into the part of the screen the sheet doesn't cover (left side on wide screens, top on phones).
+    const mapEl = $v('.cv-map'), W = mapEl.clientWidth || innerWidth, Hh = mapEl.clientHeight || innerHeight;
+    const wide = W > 960, availW = wide ? W - 450 : W, availH = wide ? Hh : Hh * 0.42, pad = 60;
+    const bw = Math.max(300, box[2] - box[0] + pad * 2), bh = Math.max(190, box[3] - box[1] + pad * 2);
+    const s = Math.max(0.42, bw / availW, bh / availH);       // map units per pixel (capped zoom so roads stay road-sized)
+    const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2;
+    const target = [cx - availW / 2 * s, cy - availH / 2 * s, W * s, Hh * s];
+    // stay on the map: the visible part (left of the sheet) must not run past the 800×500 base map
+    target[0] = availW * s >= 800 ? (800 - availW * s) / 2 : clamp(target[0], 0, 800 - availW * s);
+    target[1] = availH * s >= 500 ? (500 - availH * s) / 2 : clamp(target[1], 0, 500 - availH * s);
+    const k = force ? 1 : 0.06;
+    this.vb = this.vb.map((v, i) => v + (target[i] - v) * k);
+    $v('#cv-svg').setAttribute('viewBox', this.vb.map(v => v.toFixed(1)).join(' '));
+    // markers keep the same size on screen at any zoom
+    const m = (this.vb[2] / W) * 1.9;
+    let layer = hubMark(m);
+    if (ph === 'next' || ph === 'arrived' || ph === 'na' || ph === 'coming') layer += `<polyline points="${ptsAttr(pathFrom(t, ME))}" fill="none" stroke="#fc6a05" stroke-width="${(5 * m).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>`;
+    layer += homePin(home[0], home[1], ph !== 'delivered', m);
+    if (vis) layer += driverDot(dp, true, false, m);
+    $v('#cv-layer').innerHTML = layer;
+    // map note
+    let note = '';
+    if (ph === 'pre') note = `<b>The live map appears when your driver is out</b>and your stop is close. We’ll message you with the link.`;
+    else if (ph === 'out' && !vis) note = `<b>Your driver is ${sb} stops away</b>The map shows the driver once your stop is within ${S.N} stop${S.N === 1 ? '' : 's'}. Other customers’ stops are never shown.`;
+    else if (ph === 'out') note = `<b>You can see your driver</b>Your stop is within ${S.N} stop${S.N === 1 ? '' : 's'}. ${sb} delivery${sb === 1 ? '' : 'ies'} before yours.`;
+    setHTML($v('#cv-mapnote'), note);
+    // banner
+    let bn = '';
+    if (recip) bn += `<div class="banner gift">🎁 <b>A gift from Chinedu is on its way to you.</b> You see the sender’s chosen name only, never prices or their contact details. ${ph === 'delivered' ? 'Their note: “Happy birthday, Ada!”' : 'Items and the gift note are revealed on delivery.'}</div>`;
+    if (ph === 'na') bn += `<div class="banner ex">⚠️ <b>Your driver couldn’t reach you.</b> ${recip ? 'The sender has been told too.' : 'Please come to the gate or message Tunde.'}</div>`;
+    if (ph === 'missed') bn += `<div class="banner ex">We missed you today. Support will call to arrange a new delivery (re-attempt policy is an admin setting).</div>`;
+    setHTML($v('#cv-banner'), bn);
+    // headline, ETA, tag
+    const preLabel = t < T.SOURCING ? 'Order confirmed' : t < T.PACKING ? 'Sourcing fresh items' : t < T.QC ? 'Packing your order' : t < T.ASSIGNED ? 'Quality checked' : 'Driver assigned';
+    const near = P.nearbyT <= t;
+    const H = {
+      pre: [preLabel, `Arriving <b>Thu, ${WINDOW[0]} – ${WINDOW[1]}</b> (Early Delivery · Batch A)<small>The live map appears once your driver is out for delivery and close.</small>`, 'warn', 'Preparing'],
+      out: ['On the way', `Arriving <b>${etaText(t)}</b> · <b>${sb}</b> stop${sb === 1 ? '' : 's'} before yours<small>${vis ? `You can see the driver because your stop is within ${S.N} stops.` : `The driver’s position appears when your stop is within ${S.N} stops.`}</small>`, '', 'Out for delivery'],
+      next: ['You’re next', `Arriving in about <b>${Math.max(1, Math.round(eta(t) - t))} min</b> · ${etaText(t)}<small>${near ? 'We sent you a “driver nearby” message.' : 'Tunde is on the way to you now.'}</small>`, 'amber', near ? 'Driver nearby' : 'You’re next'],
+      arrived: ['Your driver has arrived', `Tunde arrived at <b>${fmt(me.arr)}</b>. Please come to the gate.`, 'amber', 'Arrived'],
+      na: ['Driver is at your gate', `Arrived ${fmt(me.arr)} and couldn’t reach you.`, 'bad', 'Not available'],
+      coming: ['Tunde is waiting for you', 'He knows you’re coming.', 'amber', 'Arrived'],
+      delivered: ['Delivered', `Handed over at <b>${fmt(me.del || 0)}</b>, inside your ${WINDOW[0]}–${WINDOW[1]} window`, 'ok', 'Delivered'],
+      missed: ['We missed you', 'Support will call you to arrange a new delivery.', 'bad', 'Not delivered'],
+    }[ph];
+    setHTML($v('#cv-head'), esc(H[0])); setHTML($v('#cv-eta'), H[1]);
+    const tag = $v('#cv-tag'); tag.className = 'tag dot ' + H[2]; tag.textContent = H[3];
+    // progress + poll
+    const ms = MILESTONES(), doneN = ms.filter(m => m[1] !== null && m[1] <= t).length;
+    setHTML($v('#cv-prog'), ms.map((m, i) => `<i class="${i < doneN - 1 || (ph === 'delivered') ? 'd' : i === doneN - 1 ? (ph === 'na' || ph === 'missed' ? 'x' : 'n') : ''}"></i>`).join(''));
+    const pi = pollInterval(t), poll = $v('#cv-poll');
+    poll.className = 'poll' + (pi && pi <= 5 ? ' live' : '');
+    setHTML(poll, pi ? `<i></i>${pi <= 5 ? 'Live · ' : ''}updating every ${pi} s · last update ${Math.floor((t * 60) % pi)} s ago` : `<i style="background:var(--faint)"></i>Updates stopped · link expires 24 h after delivery`);
+    // cards
+    let cards = '';
+    const contactBtns = { call: '<button class="btn sm primary" data-toast="Calls the driver (contact mode: call)">Call Tunde</button>', whatsapp: '<button class="btn sm primary" data-toast="Opens WhatsApp to the driver (contact mode: WhatsApp)">WhatsApp Tunde</button>', both: '<button class="btn sm primary" data-toast="Calls the driver">Call</button><button class="btn sm" data-toast="Opens WhatsApp to the driver">WhatsApp</button>', hidden: '<button class="btn sm" data-toast="Driver contact is hidden by an admin setting; this opens support">Contact support</button>' }[S.contact];
+    if (t >= T.ASSIGNED && ['pre', 'out', 'next', 'arrived', 'coming'].includes(ph)) cards += `<div class="subcard"><div class="driverrow"><div class="avatar">T</div><div class="who"><b>Tunde</b><span>Motorbike · Red · <span class="plate">LND-123XY</span></span></div>${ph === 'pre' ? '<span class="tag">Loading at the hub</span>' : contactBtns}</div></div>`;
+    if (ph === 'na') { const left = Math.max(0, S.waitMin * 60 - (t - me.na) * 3600 / 60); cards += `<div class="subcard"><h4>Tunde will wait <span class="big-count">${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}</span></h4><p>Then he moves to his next stop (wait time is set per region).</p><div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sm primary ${me.coming && t >= me.coming - 0.6 ? 'hl' : ''}" data-toast="The driver is told you’re coming">I’m coming now</button>${contactBtns}</div></div>`; }
+    if (ph === 'delivered') {
+      const rated = t >= me.del + 4;
+      cards += `<div class="subcard"><h4>Proof of delivery</h4><div style="border-radius:10px;overflow:hidden;margin:8px 0;border:1px solid var(--line)"><svg viewBox="0 0 600 220"><rect width="600" height="220" fill="#efe9dc"/><rect x="40" y="10" width="190" height="210" rx="6" fill="#7a5a3c"/><circle cx="208" cy="120" r="7" fill="#e4c48a"/><rect x="0" y="180" width="600" height="40" fill="#d8d1c2"/><rect x="300" y="100" width="150" height="95" rx="10" fill="#fab814"/><path d="M330 100 C330 66 420 66 420 100" stroke="#8a6408" stroke-width="8" fill="none"/><text x="375" y="157" text-anchor="middle" font-family="Geist,sans-serif" font-weight="700" font-size="18" fill="#0e0d0d">PricePally</text><text x="14" y="210" font-family="Geist Mono,monospace" font-size="12" fill="#fff">${fmt(me.del)} · photo at the door</text></svg></div>
+        <div class="rows"><div><span>Received by</span><b>${recip ? 'You' : 'Ada O.'}</b></div><div><span>Delivered</span><b>${fmt(me.del)}</b></div></div>
+        <div class="sec-h" style="margin-top:12px">How was your delivery?</div><div class="stars">${[1, 2, 3, 4, 5].map(n => `<span class="${rated ? 'on' : ''}">★</span>`).join('')}</div>${rated ? '<p style="margin-top:6px">Thanks! Your rating is visible to support.</p>' : ''}</div>`;
+    }
+    setHTML($v('#cv-cards'), cards);
+    // timeline
+    let tl = '';
+    ms.forEach((m, i) => {
+      const at = m[1]; let cls = at !== null && at <= t ? 'done' : 'todo';
+      if (cls === 'done' && i === doneN - 1 && ph !== 'delivered') cls = 'now';
+      let ts = m[2] || (cls !== 'todo' ? 'Thu ' + fmt(at) : '');
+      if (i === 7 && cls === 'todo') ts = ph === 'missed' ? 'Not delivered' : ph === 'pre' ? `Expected ${WINDOW[0]}–${WINDOW[1]}` : 'Expected ' + etaText(t);
+      const extra = i === 1 && t >= T.SUBST && !recip ? '<div style="margin-top:5px"><span class="tag warn">1 item substituted: Ugu → Spinach</span></div>' : '';
+      tl += `<li class="${cls}"><span class="dot">${cls === 'done' ? '✓' : ''}</span><div class="tt">${m[0]}</div><div class="ts">${ts}</div>${extra}</li>`;
+      if (i === 6 && me.na && t >= me.na) tl += `<li class="ex"><span class="dot" style="background:var(--red);border-color:var(--red)">!</span><div class="tt">Customer not available</div><div class="ts">Thu ${fmt(me.na)}${me.coming && t >= me.coming ? ' · you replied “coming now”' : ''}</div></li>`;
+    });
+    setHTML($v('#cv-tl'), tl);
+    const rows = [['Delivery window', `Batch A · Early Delivery · ${WINDOW[0]}–${WINDOW[1]}`], ['Deliver to', recip ? 'You · Lekki Phase 1' : 'Ada O. · Lekki Phase 1'],
+      ...(recip ? [['From', 'Chinedu (sender’s chosen name)'], ['Items', ph === 'delivered' ? '18 items' : 'Hidden until delivered']] : [['Items', '18 items · 1 substitution']]),
+      ['Messages', 'WhatsApp + push, SMS fallback']];
+    setHTML($v('#cv-rows'), rows.map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join(''));
+    // notifications (only when time moves forward naturally, not on jumps)
+    if (!force && t > prevT && t - prevT < 3) for (const e of EVENTS) if (e.msg && e.t > prevT && e.t <= t) this.notify(e.msg, recip);
+  },
+  notify(m, recip) {
+    const box = $v('#cv-notifs'); if (!box) return;
+    const n = document.createElement('div'); n.className = 'notif';
+    const ch = { whatsapp: ['', 'WhatsApp'], push: ['push', 'PricePally app · push'], sms: ['sms', 'SMS'] }[m.ch];
+    n.innerHTML = `<div class="from"><i class="${ch[0]}"></i>${ch[1]} · now</div><b>${esc(m.title)}</b><div>${esc(recip ? m.body.replace(/Your order #\d+/, 'A gift for you') : m.body)}</div>`;
+    box.appendChild(n); while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(() => n.classList.add('out'), 6500); setTimeout(() => n.remove(), 7000);
+  }
+};
+
+// ── 2. Driver: the existing drivers app plus the device's location reporting ──
+V.driver = {
+  build(el) {
+    el.innerHTML = `<div class="dv">
+      <div><div class="phone"><div class="screen"><div class="notch"></div><div class="status"><span id="dv-clock">09:41</span><span>●●● 4G · 🔋 <span id="dv-batt">82</span>%</span></div>
+        <div class="app-bar"><b>Today’s trip</b><span class="tag" id="dv-tag"></span></div>
+        <div class="app-body" id="dv-app"></div>
+        <div class="app-tabs"><span class="on">Trip</span><span>Orders</span><span>Earnings</span><span>Profile</span></div></div></div></div>
+      <div class="dv-right">
+        <div class="map dv-map"><svg viewBox="300 80 480 380" preserveAspectRatio="xMidYMid meet">${baseMap()}<g id="dv-layer"></g></svg><span class="attr">Driver’s full route · © OpenStreetMap contributors</span></div>
+        <div class="tele" id="dv-tele"></div>
+        <p class="note" style="margin:0">Location is collected only while a trip is active, sampled faster only when a customer is watching, and buffered offline (BR-02, CFG-03). Accept, en route, deliver and not-available are the app’s existing actions.</p>
+      </div></div>`;
+  },
+  update() {
+    const ph = phase(t), s = segAt(t), me = P.stopT[ME];
+    $v('#dv-clock').textContent = fmt(t);
+    $v('#dv-batt').textContent = Math.round(clamp(96 - Math.max(0, t - T.OUT) * 0.12, 40, 96));
+    const onTrip = t >= T.OUT && t < P.end;
+    const tag = $v('#dv-tag'); tag.className = 'tag ' + (onTrip ? 'ok' : ''); tag.textContent = t < T.ASSIGNED ? 'No trip yet' : t < T.OUT ? 'Loading' : onTrip ? 'On trip' : 'Done';
+    // current stop = first stop not yet departed
+    let cur = P.stopT.findIndex(st => t < st.dep); if (cur < 0) cur = STOPS.length;
+    let app = '';
+    if (t < T.ASSIGNED) app = `<div class="stopcard"><span class="lbl2">Batch A</span><b>No trip assigned yet</b><p>Trips for Batch A (${WINDOW[0]}–${WINDOW[1]}) are assigned around 08:40, when bags pass QC.</p></div>`;
+    else if (t < T.OUT) app = `<div class="stopcard"><span class="lbl2">Batch A · ${STOPS.length} stops</span><b>Load bags and start the trip</b><p>Location turns on when you press Start, and off when the trip ends.</p><button class="btn primary block ${t > T.OUT - 2 ? 'hl' : ''}">Start trip</button></div>`;
+    else if (cur < STOPS.length) {
+      const st = P.stopT[cur], at = t >= st.arr, isMe = cur === ME;
+      const instr = isMe ? 'Blue gate, building 3. Call on arrival. <b>Pin updated by the customer.</b>' : 'Deliver to the gate. Call if no answer.';
+      const naNow = isMe && me.na && t >= me.na && !(me.del && t >= me.del);
+      app = `<div class="stopcard"><span class="lbl2">Stop ${cur + 1} of ${STOPS.length}${at ? ' · arrived ' + fmt(st.arr) : ' · ETA ' + fmt(st.arr)}</span><b>${STOPS[cur].who}</b><p>${STOPS[cur].name} · ${instr}</p>
+        <div class="stopbtns"><button class="btn">Navigate</button><button class="btn ${at && !naNow ? 'hl' : ''}">${at ? '✓ Arrived' : 'Arrived'}</button><button class="btn ${at && !naNow ? 'primary' : ''}">📷 Delivered</button><button class="btn ${naNow ? 'primary' : ''}">Not available</button></div>
+        ${naNow ? `<p style="margin:10px 0 0;color:var(--red)">Waiting for customer · ${S.waitMin}:00 timer${me.coming && t >= me.coming ? ' · <b>customer is coming</b>' : ''}</p>` : ''}</div>`;
+    } else app = `<div class="stopcard"><span class="lbl2">Trip complete</span><b>All ${STOPS.length} stops done</b><p>Location reporting is off.</p></div>`;
+    if (t >= T.ASSIGNED) app += `<ul class="stoplist">${STOPS.map((x, i) => { const st = P.stopT[i]; const done = t >= T.OUT && t >= st.dep; const c = done ? 'done' : i === cur && t >= T.OUT ? 'cur' : ''; return `<li class="${c}"><span class="n">${done ? '✓' : i + 1}</span><span style="flex:1">${x.who} · ${x.name}</span>${i === ME ? '<span class="tag amber">watching</span>' : ''}</li>`; }).join('')}</ul>`;
+    const pi = pingInterval(t);
+    app += `<div class="locbar ${pi ? '' : 'off'}">${pi ? `📍 Location on · every ${pi} s${pi === 3 ? ' (a customer is watching)' : pi === 20 ? ' (stopped at a drop)' : ' (moving)'}` : '📍 Location off (not on a trip)'}</div>`;
+    setHTML($v('#dv-app'), app);
+    // route map
+    const dp = driverPos(t);
+    let layer = hubMark();
+    const all = [HUB].concat(...LEGS.map(l => l.slice(1)));
+    layer += `<polyline points="${ptsAttr(all)}" fill="none" stroke="#3b3d42" stroke-width="3" stroke-dasharray="3 7" stroke-linecap="round" opacity=".5"/>`;
+    if (t >= T.OUT) { const done = [HUB]; for (let l = 0; l < LEGS.length; l++) { if (CUM[l + 1] <= travelled(t)) LEGS[l].slice(1).forEach(p => done.push(p)); else { done.push(...pathFrom(t, l).slice(0, 1)); break; } } layer += `<polyline points="${ptsAttr(done)}" fill="none" stroke="#3f8a3f" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`; }
+    STOPS.forEach((x, i) => { const st = P.stopT[i], done = t >= T.OUT && t >= st.dep; layer += `<g transform="translate(${x.pt[0]},${x.pt[1]})"><circle r="11" fill="${done ? '#3f8a3f' : i === ME ? '#fc6a05' : '#fff'}" stroke="${done || i === ME ? '#fff' : '#3b3d42'}" stroke-width="2"/><text y="4" text-anchor="middle" font-family="Geist Mono,monospace" font-size="11" font-weight="700" fill="${done || i === ME ? '#fff' : '#0e0d0d'}">${i + 1}</text></g>`; });
+    if (t >= T.ASSIGNED) layer += driverDot(dp, onTrip);
+    $v('#dv-layer').innerHTML = layer;
+    const elapsed = onTrip ? (t - T.OUT) : t >= P.end ? P.end - T.OUT : 0;
+    const pings = Math.round(elapsed * 60 / 5);
+    setHTML($v('#dv-tele'), [
+      [pi ? `every ${pi} s` : 'off', 'Location sampling'], [pi ? `${Math.floor((t * 60) % pi)} s ago` : '—', 'Last ping received'],
+      [pings.toLocaleString(), 'Points sent this trip'], [`${(pings * 0.35 / 1024 + elapsed * 0.004).toFixed(1)} MB`, 'Data used (target 5–10 MB per shift)']]
+      .map(c => `<div class="card"><b>${c[0]}</b><span>${c[1]}</span></div>`).join(''));
+  }
+};
+
+// ── 3. Support: tracking widget on the Medusa admin order page ──
+V.support = {
+  build(el) {
+    el.innerHTML = `<div class="sv">
+      <div class="adminbar">Medusa admin › Orders › <b>#${esc(NUM)}</b><span class="tag">Ada O. · Batch A · 18 items</span><span class="sp" style="flex:1"></span><span class="simtag">Simulation</span></div>
+      <div>
+        <div class="card"><div class="card-h"><h3>Tracking</h3><span class="tag dot" id="sv-tag"></span></div>
+          <div class="rows" id="sv-rows"></div>
+          <div class="map minimap"><svg id="sv-svg" viewBox="300 200 500 280" preserveAspectRatio="xMidYMid meet">${baseMap()}<g id="sv-layer"></g></svg></div>
+          <div class="sec-h" style="margin-top:6px">Timeline <span>source of each event</span></div>
+          <ul class="tl" id="sv-tl"></ul></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card"><h3>Conversation</h3><p class="cap">WhatsApp Business · tagged “where is my order?”</p><div class="chat" id="sv-chat"></div></div>
+        <div class="card"><h3>Messages sent</h3><p class="cap">Through the existing Medusa notification modules</p><div id="sv-msgs"></div></div>
+        <div class="card"><h3>Actions</h3><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button class="btn sm" data-toast="Tracking link resent to the buyer">Resend link</button><button class="btn sm" data-toast="Old link revoked; a new one can be sent (audited)">Revoke link</button><button class="btn sm" id="sv-replay">Replay trip</button></div><p class="cap" id="sv-rating" style="margin:10px 0 0"></p></div>
+      </div></div>`;
+  },
+  update() {
+    const ph = phase(t), me = P.stopT[ME], pi = pingInterval(t);
+    const lbl = { pre: ['warn', 'Preparing'], out: ['', 'Out for delivery'], next: ['amber', 'Next stop'], arrived: ['amber', 'Arrived'], na: ['bad', 'Not available'], coming: ['amber', 'Customer coming'], delivered: ['ok', 'Delivered'], missed: ['bad', 'Missed · reschedule'] }[ph];
+    const tag = $v('#sv-tag'); tag.className = 'tag dot ' + lbl[0]; tag.textContent = lbl[1];
+    const fresh = pi ? Math.floor((t * 60) % pi) : null;
+    setHTML($v('#sv-rows'), [
+      ['Promised window', `Batch A · ${WINDOW[0]}–${WINDOW[1]}`],
+      ['ETA', ph === 'pre' ? 'After dispatch' : ['delivered', 'missed'].includes(ph) ? '—' : t >= me.arr ? 'Arrived ' + fmt(me.arr) : `${fmt(eta(t))} · ${stopsBefore(t)} stops before`],
+      ['Driver', t >= T.ASSIGNED ? 'Tunde · LND-123XY' : 'Not assigned'],
+      ['Location', fresh === null ? (t >= P.end ? 'Off (trip ended)' : 'Off (not on a trip)') : `<span class="fresh-ok">● fresh · ${fresh} s ago</span>`],
+      ['Customer can see driver', visible(t) ? 'Yes' : 'No'],
+      ['Link', ph === 'delivered' ? 'Expires 24 h after delivery' : 'Active · opened 4 times']].map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join(''));
+    let layer = hubMark() + homePin(STOPS[ME].pt[0], STOPS[ME].pt[1]);
+    if (t >= T.ASSIGNED && t < P.end) layer += driverDot(driverPos(t), t >= T.OUT);
+    $v('#sv-layer').innerHTML = layer;
+    { const el = $v('.minimap'), W = el.clientWidth || 600, H = el.clientHeight || 180, h = STOPS[ME].pt, d = t >= T.ASSIGNED && t < P.end ? driverPos(t) : h;
+      let x0 = Math.min(h[0], d[0]) - 50, x1 = Math.max(h[0], d[0]) + 50, y0 = Math.min(h[1], d[1]) - 45, y1 = Math.max(h[1], d[1]) + 25;
+      let w = x1 - x0, hh = y1 - y0; if (w / hh < W / H) { const nw = hh * W / H; x0 -= (nw - w) / 2; w = nw; } else { const nh = w * H / W; y0 -= (nh - hh) / 2; hh = nh; }
+      $v('#sv-svg').setAttribute('viewBox', [x0, y0, w, hh].map(v => v.toFixed(1)).join(' ')); }
+    const items = [['Order confirmed', -1, 'med', 'Wed 18:02'], ['Sourcing', T.SOURCING, 'ops'], ['Substitution: Ugu → Spinach', T.SUBST, 'ops'], ['Packing', T.PACKING, 'ops'], ['QC passed', T.QC, 'ops'], ['Assigned to Tunde (stop 4 of 6)', T.ASSIGNED, 'ops'], ['Out for delivery', T.OUT, 'drv'],
+      ['“Nearby” sent', P.nearbyT, 'trk'], ['Arrived (geofence)', me.arr, 'drv'], ...(me.na ? [['Customer not available', me.na, 'drv']] : []), ...(me.coming ? [['Customer replied “coming”', me.coming, 'sf']] : []),
+      ...(me.left ? [['Driver moved on · reschedule task', me.left, 'sup']] : []), ...(me.del ? [['Delivered · photo proof', me.del, 'drv']] : [])];
+    setHTML($v('#sv-tl'), items.filter(i => i[1] <= t).map(i => `<li class="done"><span class="dot">✓</span><div class="tt">${i[0]}<span class="srcchip src ${i[2]}">${SRCN[i[2]]}</span></div><div class="ts">${i[3] || 'Thu ' + fmt(i[1])}</div></li>`).join('') || '<li class="todo"><span class="dot"></span><div class="tt">Waiting for the first stage update</div></li>');
+    let chat = '';
+    if (t >= 575 && (me.del === null || me.del > 575)) {
+      chat += `<div class="bub">Hi, where is my order? 🙏<small>${fmt(575)}</small></div>`;
+      if (t >= 575.7) chat += `<div class="bub me">Hi Ada! It left our hub at ${fmt(T.OUT)}. You’re ${stopsBefore(575.7)} stops away, arriving about ${fmt(eta(575.7))}. Live link: pricepally.com/t/k7Qx…<small>${fmt(575.7)} · answered in 41 s</small></div>`;
+    }
+    setHTML($v('#sv-chat'), chat || '<p class="cap" style="margin:0">No messages from the customer.</p>');
+    const msgs = EVENTS.filter(e => e.msg && e.t <= t);
+    setHTML($v('#sv-msgs'), msgs.length ? msgs.map(e => `<div class="msg"><span class="tm">${fmt(e.t)}</span><div><b>${esc(e.msg.title)}</b> · ${e.msg.ch === 'push' ? 'push' : e.msg.ch === 'sms' ? 'SMS' : 'WhatsApp'} <span class="tag ok" style="margin-left:4px">delivered</span><div class="muted" style="font-size:12px">${esc(e.msg.body)}</div></div></div>`).join('') : '<p class="cap" style="margin:0">Order confirmation sent Wed 18:02. Nothing else yet.</p>');
+    const rp = $v('#sv-replay'); rp.disabled = !(ph === 'delivered' || ph === 'missed'); rp.dataset.toast = 'Plays back the trip path, arrival and delivery point vs the address (role-gated, audited)';
+    $v('#sv-rating').textContent = me.del && t >= me.del + 4 ? 'Customer rated this delivery 5★.' : '';
+  }
+};
+
+// ── 4. Operations: floor readiness before dispatch, then the live fleet map ──
+V.ops = {
+  build(el) {
+    el.innerHTML = `<div class="ov">
+      <div class="map ov-map"><svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">${baseMap()}<g id="ov-layer"></g></svg>
+        <div class="legend"><span style="--c:#3f8a3f">on time</span><span style="--c:#fc6a05">at risk</span><span style="--c:#a3a6ab">silent</span><span style="--c:#fab814">Tunde (this order)</span></div><span class="attr">Ops web app · fleet map · polls every 5 s</span></div>
+      <div class="ov-side">
+        <div class="kpis" id="ov-kpis"></div>
+        <div class="card"><div class="card-h"><h3>Batch A readiness</h3><span class="tag" id="ov-ready-tag"></span></div><div id="ov-ready"></div></div>
+        <div class="card"><h3>Alerts</h3><div id="ov-alerts" style="margin-top:6px"></div></div>
+        <div class="card"><h3>Drivers · Lagos · Batch A</h3><table class="t" id="ov-drivers"></table></div>
+      </div></div>`;
+  },
+  update() {
+    const total = 62, f = (a, b) => clamp((t - a) / (b - a), 0, 1);
+    const sourced = Math.round(total * f(340, 420)), packed = Math.round(total * f(400, 485)), qc = Math.round(total * f(450, 528)), out = Math.round(total * f(T.ASSIGNED + 10, T.OUT + 6));
+    const cols = [['Sourcing', total - sourced, '#a3a6ab'], ['Packing', sourced - packed, '#fab814'], ['QC', packed - qc, '#fc6a05'], ['Ready', qc - out, '#549854'], ['Out', out, '#2a4ea0']];
+    const notReady = total - qc;
+    setHTML($v('#ov-ready'), `<div class="bar">${cols.map(c => `<i style="width:${(c[1] / total * 100).toFixed(1)}%;background:${c[2]}"></i>`).join('')}</div>
+      <div class="rows" style="margin-top:8px">${cols.map(c => `<div><span>${c[0]}</span><b>${c[1]}</b></div>`).join('')}</div>
+      <p class="cap" style="margin:8px 0 0">${out < total ? `Trips leave 09:00–09:15. <b>${notReady}</b> bag${notReady === 1 ? '' : 's'} not ready yet.` : 'All Batch A bags dispatched.'} Order #${esc(NUM)} is ${t < T.SOURCING ? 'waiting' : t < T.PACKING ? 'being sourced' : t < T.QC ? 'being packed' : t < T.ASSIGNED ? 'QC passed' : t < T.OUT ? 'loaded' : 'out with Tunde'}.</p>`);
+    const rt = $v('#ov-ready-tag'); rt.className = 'tag ' + (out >= total ? 'ok' : notReady > 10 && t > 500 ? 'warn' : ''); rt.textContent = out >= total ? 'Dispatched' : 'Departs 09:00–09:15';
+    const fl = FLEET.map(d => Object.assign({ d }, fleetAt(d, t)));
+    let layer = hubMark();
+    fl.forEach(x => { if (t >= T.OUT - 8 && !x.finished) layer += `<g transform="translate(${x.pos[0].toFixed(1)},${x.pos[1].toFixed(1)})"><circle r="8" fill="${x.silent ? '#a3a6ab' : x.risk ? '#fc6a05' : '#3f8a3f'}" stroke="#fff" stroke-width="2.5"/><text x="12" y="4" font-family="Geist,sans-serif" font-size="11" font-weight="600" fill="#3b3d42">${x.d.name}${x.silent ? ' · silent ' + x.silentFor + ' min' : ''}</text></g>`; });
+    STOPS.forEach((x, i) => { if (t >= T.OUT && t < P.stopT[i].dep) layer += `<circle cx="${x.pt[0]}" cy="${x.pt[1]}" r="4" fill="#fff" stroke="#3b3d42" stroke-width="1.5"/>`; });
+    if (t >= T.OUT && t < P.end) { const p = driverPos(t); layer += driverDot(p, true) + `<text x="${(p[0] + 13).toFixed(1)}" y="${(p[1] + 4).toFixed(1)}" font-family="Geist,sans-serif" font-size="11" font-weight="700" fill="#0e0d0d">Tunde</text>`; }
+    $v('#ov-layer').innerHTML = layer;
+    const onTrip = t >= T.OUT - 8 ? fl.filter(x => !x.finished).length + (t >= T.OUT && t < P.end ? 1 : 0) : 0;
+    const silent = fl.filter(x => x.silent).length, risk = fl.filter(x => x.risk).length + (phase(t) === 'na' ? 1 : 0);
+    const doneStops = fl.reduce((a, x) => a + (t >= T.OUT - 8 ? x.done : 0), 0) + P.stopT.filter(s => t >= T.OUT && t >= s.dep).length;
+    setHTML($v('#ov-kpis'), [[onTrip, 'Drivers on a trip'], [doneStops, 'Stops delivered'], [risk, 'At risk of missing the window'], [silent, 'Silent drivers']].map((k, i) => `<div class="card"><b style="${i >= 2 && k[0] ? 'color:var(--red)' : ''}">${k[0]}</b><span>${k[1]}</span></div>`).join(''));
+    let al = [];
+    fl.forEach(x => { if (x.silent) al.push(`<div class="msg"><span class="tm">${fmt(x.d.silent[0])}</span><div><b>${x.d.name}: no location for ${x.silentFor} min.</b> Wake push sent; check the phone’s battery settings (Tecno/Infinix guide).</div></div>`); if (x.risk) al.push(`<div class="msg"><span class="tm">${fmt(x.d.risk)}</span><div><b>${x.d.name}: last stop ETA 12:14</b>, past the 12:00 window end. Consider reassigning 1 stop.</div></div>`); });
+    if (phase(t) === 'na') al.push(`<div class="msg"><span class="tm">${fmt(P.stopT[ME].na)}</span><div><b>Tunde · stop 4: customer not available.</b> Wait timer running (${S.waitMin} min).</div></div>`);
+    if (t < T.OUT && t > 500 && notReady > 0) al.push(`<div class="msg"><span class="tm">${fmt(t)}</span><div><b>${notReady} bags not ready</b> for Batch A departure.</div></div>`);
+    setHTML($v('#ov-alerts'), al.join('') || '<p class="cap" style="margin:0">No alerts.</p>');
+    const rows = [['Tunde', t >= T.OUT ? `${P.stopT.filter(s => t >= s.dep).length}/${STOPS.length}` : '0/6', t >= T.OUT && t < P.end ? `${Math.floor((t * 60) % (pingInterval(t) || 5))} s` : '—', phase(t) === 'na' ? '<span class="tag bad">waiting</span>' : t >= P.end ? '<span class="tag">done</span>' : t >= T.OUT ? '<span class="tag ok">on time</span>' : '<span class="tag">loading</span>']]
+      .concat(fl.map(x => [x.d.name, `${t >= T.OUT - 8 ? x.done : 0}/${x.d.stops}`, x.silent ? `<span class="fresh-bad">${x.silentFor} min</span>` : t >= T.OUT - 8 && !x.finished ? '4 s' : '—', x.finished ? '<span class="tag">done</span>' : x.silent ? '<span class="tag bad">silent</span>' : x.risk ? '<span class="tag warn">at risk</span>' : t >= T.OUT - 8 ? '<span class="tag ok">on time</span>' : '<span class="tag">loading</span>']));
+    setHTML($v('#ov-drivers'), '<tr><th>Driver</th><th>Stops</th><th>Last ping</th><th>Status</th></tr>' + rows.map(r => `<tr><td><b>${r[0]}</b></td><td class="mono">${r[1]}</td><td class="mono">${r[2]}</td><td>${r[3]}</td></tr>`).join(''));
+  }
+};
+
+// ── 5. Admin: the settings that shape everything above, changed live ──
+const AUDIT = [];
+const SETTINGS_UI = [
+  ['N', 'Show the driver when the customer’s stop is within', 'CFG-05 · 1–6 stops', 'range', [1, 6, 1], v => `${v} stop${v == 1 ? '' : 's'}`],
+  ['nearbyMin', '“Driver nearby” message when the driver is', 'CFG-09 · 2–20 min', 'range', [2, 20, 1], v => `${v} min away`],
+  ['pollNear', 'Customer page refresh when they’re next', 'CFG-02 · 2–10 s', 'range', [2, 10, 1], v => `every ${v} s`],
+  ['etaMode', 'ETA shown to customers', 'CFG-07', 'select', [['range', 'Range'], ['exact', 'Exact time'], ['window', 'Batch window only']]],
+  ['etaRange', 'ETA range width', 'CFG-07 · 4–30 min', 'range', [4, 30, 2], v => `± ${v / 2} min`],
+  ['contact', 'How customers can contact the driver', 'CFG-06', 'select', [['whatsapp', 'WhatsApp'], ['call', 'Call'], ['both', 'Call and WhatsApp'], ['hidden', 'Hidden (support only)']]],
+  ['waitMin', 'Driver waits when the customer is not available', 'CFG-13 · 0–20 min', 'range', [0, 20, 1], v => `${v} min`]];
+V.admin = {
+  build(el) {
+    el.innerHTML = `<div class="av">
+      <div class="card"><div class="card-h"><h3>Tracking settings · Lagos</h3><span class="tag">pp-settings · audited</span></div>
+        <p class="cap">Operational policies are settings, not code. Change one and switch back to the Customer view: the simulation re-plans with the new value.</p>
+        <div id="av-set"></div>
+        <div class="set"><div><b>Scenario: customer at home?</b><p>Not a setting. Simulates order #48226 (not available at the door).</p></div><select class="input" id="av-home"><option value="0">At home</option><option value="1">Not available</option></select></div>
+        <div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm" id="av-reset">Reset to defaults</button></div></div>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="card"><h3>Effect right now</h3><div class="rows" id="av-effect" style="margin-top:6px"></div></div>
+        <div class="card"><h3>Audit log</h3><p class="cap">pp-audit-log · who changed what, when</p><div class="audit" id="av-audit"></div></div>
+        <div class="card"><h3>Rollout</h3><div class="rows" style="margin-top:6px"><div><span>Lagos</span><b>Live</b></div><div><span>FCT</span><b>Milestones only</b></div><div><span>Port Harcourt</span><b>Off</b></div><div><span>Ibadan</span><b>Off</b></div></div><p class="cap" style="margin:8px 0 0">pp-feature-flag per region and zone (CFG-01). No deploy needed.</p></div>
+      </div></div>`;
+    setHTML($v('#av-set'), SETTINGS_UI.map(([k, label, ref, kind, opt, show]) => `<div class="set"><div><b>${label}</b><p>${ref}</p></div><div>${kind === 'range'
+      ? `<input type="range" data-k="${k}" min="${opt[0]}" max="${opt[1]}" step="${opt[2]}" value="${S[k]}"><div class="val" data-v="${k}">${show(S[k])}</div>`
+      : `<select class="input" data-k="${k}">${opt.map(o => `<option value="${o[0]}" ${S[k] === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`}</div></div>`).join(''));
+    const apply = (k, v) => {
+      const old = S[k]; if (String(old) === String(v)) return;
+      S[k] = typeof DEFAULTS[k] === 'number' ? +v : v;
+      AUDIT.unshift({ at: fmt(t), k, from: old, to: S[k] }); buildPlan(); renderJumps(); frame(true);
+      toast('Saved. In production the tracking-service picks it up within 60 s.');
+    };
+    $$('#av-set [data-k]', $('#view')).forEach(inp => {
+      inp.oninput = () => { const row = SETTINGS_UI.find(s => s[0] === inp.dataset.k); if (row[5]) $v(`[data-v="${row[0]}"]`).textContent = row[5](inp.value); };
+      inp.onchange = () => apply(inp.dataset.k, inp.value);
+    });
+    $v('#av-home').value = scenario.notHome ? '1' : '0';
+    $v('#av-home').onchange = e => { scenario.notHome = e.target.value === '1'; buildPlan(); renderJumps(); frame(true); };
+    $v('#av-reset').onclick = () => { Object.keys(DEFAULTS).forEach(k => { if (S[k] !== DEFAULTS[k]) AUDIT.unshift({ at: fmt(t), k, from: S[k], to: DEFAULTS[k] }); S[k] = DEFAULTS[k]; }); buildPlan(); renderJumps(); this.build(el); frame(true); };
+  },
+  update() {
+    const me = P.stopT[ME];
+    setHTML($v('#av-effect'), [
+      ['Customer sees the driver from', P.visibleT ? fmt(P.visibleT) : '—'], ['“Nearby” message sent at', fmt(P.nearbyT)], ['Customer page refresh now', pollInterval(t) ? `every ${pollInterval(t)} s` : 'stopped'],
+      ['ETA shown now', phase(t) === 'pre' ? 'Batch window' : ['delivered', 'missed'].includes(phase(t)) ? '—' : etaText(t)], ['Outcome', me.del ? `Delivered ${fmt(me.del)}` : 'Missed · support reschedules']].map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join(''));
+    const label = k => (SETTINGS_UI.find(s => s[0] === k) || [k, k])[1];
+    setHTML($v('#av-audit'), AUDIT.length ? AUDIT.slice(0, 12).map(a => `<div><span class="mono muted">${a.at}</span> · <b>Admin (you)</b> changed “${esc(label(a.k))}” from <b>${esc(a.from)}</b> to <b>${esc(a.to)}</b></div>`).join('') : '<div class="muted">No changes in this session.</div>');
+  }
+};
+
+// ════════════════════════ shell ════════════════════════
+function showView(v, keepUrl) {
+  view = VIEWS.includes(v) ? v : 'customer';
+  $$('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+  const el = $('#view'); el.innerHTML = ''; el.scrollTop = 0;
+  V[view].build(el);
+  if (!keepUrl) { const u = new URL(location.href); u.searchParams.set('id', NUM); u.searchParams.set('view', view); history.replaceState(null, '', u); }
+  frame(true);
+}
+function updateControls() {
+  $('#play').textContent = playing ? '⏸' : '▶';
+  $$('#speed button').forEach(b => b.classList.toggle('on', b.dataset.s === speed));
+}
+function renderJumps() {
+  $('#jumps').innerHTML = JUMPS().map(j => `<button data-t="${j[1]}">${j[0]}</button>`).join('');
+}
+let evSig = '';
+function frame(force) {
+  if (!P) return;
+  const rate = speed === 'auto' ? autoRate() : +speed;
+  $('#clock').innerHTML = `Thu ${fmt(t)}<small>${playing ? (speed === 'auto' ? 'auto · ' + rate + '×' : rate + '×') : 'paused'}</small>`;
+  const sc = $('#scrub'); if (document.activeElement !== sc) sc.value = Math.round((t - START) / (END - START) * 1000);
+  $$('#jumps button').forEach(b => b.classList.toggle('past', +b.dataset.t < t - 0.5));
+  V[view].update(force);
+  if (showEvents) {
+    const evs = EVENTS.filter(e => e.t <= t), sig = evs.length + ':' + AUDIT.length;
+    if (sig !== evSig || force) {
+      evSig = sig;
+      const audit = AUDIT.map(a => ({ t: null, at: a.at, src: 'adm', text: `Setting changed: ${a.k} ${a.from} → ${a.to} (pp-audit-log).` }));
+      $('#ev-list').innerHTML = audit.concat(evs.slice().reverse()).slice(0, 80).map((e, i) => `<div class="ev ${i === 0 && e.t !== null && t - e.t < 3 ? 'fresh' : ''}"><span class="tm">${e.at || fmt(e.t)}</span><div><span class="src ${e.src}">${SRCN[e.src]}</span>${esc(e.text)}</div></div>`).join('') || '<p class="cap" style="padding:10px">Nothing yet. Press play.</p>';
+    }
+  }
+  prevT = t;
+}
+
+// controls
+$('#views').onclick = e => { const b = e.target.closest('button'); if (b) showView(b.dataset.v); };
+$('#play').onclick = () => { if (!playing && t >= END) setT(START, true); playing = !playing; lastFrame = 0; updateControls(); };
+$('#restart').onclick = () => { setT(START, true); playing = true; updateControls(); };
+$('#speed').onclick = e => { const b = e.target.closest('button'); if (b) { speed = b.dataset.s; updateControls(); } };
+$('#scrub').oninput = e => setT(START + (+e.target.value / 1000) * (END - START), true);
+$('#jumps').onclick = e => { const b = e.target.closest('button'); if (b) { setT(+b.dataset.t, true); playing = true; updateControls(); } };
+$('#ev-btn').onclick = () => { showEvents = !showEvents; $('#events').hidden = !showEvents; $('#ev-btn').classList.toggle('on', showEvents); evSig = ''; frame(true); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-toast]'); if (b && !b.disabled) toast(b.dataset.toast); });
+document.addEventListener('keydown', e => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.key === ' ') { e.preventDefault(); $('#play').click(); }
+  else if (/^[1-5]$/.test(e.key)) showView(VIEWS[+e.key - 1]);
+  else if (e.key === 'ArrowRight') setT(t + 1, true);
+  else if (e.key === 'ArrowLeft') setT(t - 1, true);
+  else if (e.key === 'r' || e.key === 'R') $('#restart').click();
+  else if (e.key === 'e' || e.key === 'E') $('#ev-btn').click();
+});
+addEventListener('resize', () => frame(true));
+
+// start
+$('#scrub-l').textContent = fmt(START); $('#scrub-r').textContent = fmt(END);
+$('#next-link').href = 'track.html?id=' + NUM;
+document.title = `Order #${NUM} · Simulation · PricePally`;
+buildPlan(); renderJumps();
+t = startPoint(); prevT = t;
+updateControls();
+showView(params.get('view') || 'customer', !params.get('view'));
+if (DEMO && DEMO.state === 'carrier') {
+  const o = document.createElement('div'); o.className = 'cross';
+  o.innerHTML = `<div class="card"><h3>Cross-border orders aren’t simulated live</h3><p class="cap" style="margin-top:6px">Order #${esc(NUM)} ships abroad through a carrier, so there is no live map: milestones come from the carrier every few hours (proposal §10.3). This simulation shows a Lagos delivery instead.</p><div style="display:flex;gap:8px"><a class="btn sm primary" href="track.html?id=${esc(NUM)}">See the cross-border preview</a><button class="btn sm" id="cross-ok">Watch the Lagos simulation</button></div></div>`;
+  $('#stage').appendChild(o); playing = false; updateControls();
+  $('#cross-ok').onclick = () => { o.remove(); playing = true; lastFrame = 0; updateControls(); };
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

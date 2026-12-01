@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Partners &amp; international · PricePally Logistics</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+.stages{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.stage{border:1px solid var(--line);border-radius:var(--r);padding:14px;background:#fff;display:flex;flex-direction:column;gap:6px}
+.stage .n{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.stage b{font-size:14.5px;line-height:1.25}
+.stage p{margin:0;font-size:12.5px;color:var(--muted)}
+.stage .trig{margin-top:auto;font-size:12px;border-top:1px dashed var(--line2);padding-top:8px;color:var(--ink2)}
+.stage.cur{border-color:var(--amber);box-shadow:0 0 0 2px var(--cream)}
+.cm{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cm span{font-size:12.5px;padding:5px 10px;border-radius:99px;background:var(--panel2)}
+.cm span.x{background:var(--red-bg);color:var(--red)}
+.cm i{color:var(--faint);font-style:normal}
+@media (max-width:1100px){.stages{grid-template-columns:1fr 1fr 1fr}}
+@media (max-width:620px){.stages{grid-template-columns:1fr}}
+</style>
+</head>
+<body data-page="partners" data-surface="Partners gateway (pricepally-partners) · carrier adapters · Medusa regions">
+<div id="page-head"></div>
+
+<main class="wrap" style="padding-bottom:70px">
+
+  <h2 class="h3">1. Partner orders: tracking through the partners gateway <span class="status now">Should · Phase 1–2</span></h2>
+  <p class="sub">Businesses ordering through the Partners API already get orders delivered by PricePally’s own fleet, and those orders look like web orders to ops. So partner tracking is mostly gateway plumbing: the same snapshot, exposed under the partner’s existing HMAC-signed, scoped API keys (§15.1, §17.1).</p>
+  <div class="grid g2">
+    <div>
+      <div class="card" style="margin-bottom:12px">
+        <h3>What changes</h3>
+        <ul style="margin:8px 0 0;padding-left:18px;font-size:14px">
+          <li><span class="mono">GET /orders/:id</span> and <span class="mono">GET /orders?external_reference=</span> gain a <span class="mono">tracking</span> object.</li>
+          <li>Optional <b>signed status webhooks</b> to partners, using the same HMAC scheme as the gateway.</li>
+          <li>The <b>recipient tracking link goes to the delivery-address phone</b>. This answers the gateway’s open decision on who gets notified about partner orders.</li>
+          <li>No separate partner auth in tracking-service: scopes and rate limits stay in the gateway.</li>
+        </ul>
+      </div>
+      <pre class="code"><span class="c"># Webhook to the partner (opt-in, per partner setting)</span>
+POST https://partner.example/webhooks/pricepally
+X-PP-Signature: t=1764838440,v1=9f2c…   <span class="c"># HMAC, timestamp + replay window</span>
+{ <span class="k">"event"</span>: <span class="s">"tracking.milestone"</span>,
+  <span class="k">"external_reference"</span>: <span class="s">"PTR-88213"</span>,
+  <span class="k">"display_id"</span>: 48242,
+  <span class="k">"milestone"</span>: <span class="s">"out_for_delivery"</span>,
+  <span class="k">"at"</span>: <span class="s">"2026-12-04T09:10:00+01:00"</span> }</pre>
+    </div>
+    <pre class="code"><span class="c"># Partner API · GET /orders/order_01JD…  (existing endpoint + tracking)</span>
+{
+  <span class="k">"id"</span>: <span class="s">"order_01JD…"</span>,
+  <span class="k">"display_id"</span>: 48242,
+  <span class="k">"external_reference"</span>: <span class="s">"PTR-88213"</span>,
+  <span class="k">"status"</span>: <span class="s">"pending"</span>,
+  <span class="k">"fulfillment_status"</span>: <span class="s">"shipped"</span>,
+  <span class="k">"tracking"</span>: {
+    <span class="k">"state"</span>: <span class="s">"out_for_delivery"</span>,
+    <span class="k">"window"</span>: { <span class="k">"batch"</span>: <span class="s">"A"</span>, <span class="k">"start"</span>: <span class="s">"08:00"</span>, <span class="k">"end"</span>: <span class="s">"12:00"</span>,
+                <span class="k">"date"</span>: <span class="s">"2026-12-04"</span>, <span class="k">"tz"</span>: <span class="s">"Africa/Lagos"</span> },
+    <span class="k">"eta"</span>: { <span class="k">"earliest"</span>: <span class="s">"10:20"</span>, <span class="k">"latest"</span>: <span class="s">"10:35"</span>, <span class="k">"stops_before"</span>: 2 },
+    <span class="k">"tracking_url"</span>: <span class="s">"https://pricepally.com/track/eyJ…"</span>,
+    <span class="k">"updated_at"</span>: <span class="s">"2026-12-04T10:15:01+01:00"</span>
+  }
+}</pre>
+  </div>
+
+  <h2 class="h3">2. International orders</h2>
+  <p class="sub">“International order” means two different things (§10.2). Medusa has CA, Europe, UK and US regions configured, but they have had <b>0 orders</b> ever, and the RedStar and RTG providers are stubs that return placeholder tracking numbers.</p>
+  <div class="grid g2">
+    <div class="card">
+      <div class="card-h"><h3>Case B · Buyer abroad, delivery in Nigeria</h3><span class="status now">Supported now</span></div>
+      <p class="cap">e.g. a customer in Houston orders groceries for family in Lagos. Same live tracking as any Lagos order; mostly the gifting flow.</p>
+      <table class="t"><tbody>
+        <tr><td>Times</td><td>Viewer’s time zone + Lagos time, windows labelled both ways</td></tr>
+        <tr><td>Buyer messages</td><td>Email + WhatsApp, no international SMS</td></tr>
+        <tr><td>Proof of delivery</td><td>Photo, recipient name and time pushed to the buyer automatically</td></tr>
+        <tr><td>Recipient</td><td>Gets their own link to add instructions and be reachable</td></tr>
+        <tr><td>Sizing the segment</td><td>Record a <span class="mono">buyer_country</span> signal (billing country, phone prefix)</td></tr>
+      </tbody></table>
+      <a class="btn sm" style="margin-top:12px" href="track.html?id=48207">See the buyer-abroad view →</a>
+    </div>
+    <div class="card">
+      <div class="card-h"><h3>Case A · Cross-border shipment (export)</h3><span class="status design">Designed · deferred</span></div>
+      <p class="cap">e.g. a customer in London orders Nigerian pantry items shipped to the UK. Carrier milestones over days; no GPS, map or routing.</p>
+      <div class="cm" style="margin:10px 0">
+        <span>Order confirmed</span><i>→</i><span>Packed &amp; QC</span><i>→</i><span>Handed to carrier</span><i>→</i><span>Export clearance</span><i>→</i><span>In transit</span><i>→</i><span>Arrived in country</span><i>→</i><span>Import customs</span><i>→</i><span>Out for delivery</span><i>→</i><span>Delivered</span>
+      </div>
+      <div class="cm"><span class="x">Customs hold</span><span class="x">Duties unpaid</span><span class="x">Address problem</span><span class="x">Return to sender</span></div>
+      <p style="font-size:13.5px;margin:12px 0 6px"><b>Before it can be tracked:</b></p>
+      <ol style="margin:0;padding-left:18px;font-size:13.5px">
+        <li>Real carrier integrations replace the stubs (real waybills and labels).</li>
+        <li>Domestic regions stop using placeholder country codes (LG uses <span class="mono">lv</span>, FC uses <span class="mono">al</span>…).</li>
+        <li>Decide which catalogue is exportable per destination (fresh produce largely isn’t).</li>
+      </ol>
+      <a class="btn sm" style="margin-top:12px" href="track.html?id=48301">See the cross-border preview →</a>
+    </div>
+  </div>
+
+  <h2 class="h3">3. Carriers and partner fleets: one adapter interface</h2>
+  <p class="sub">“Own fleet” is just one carrier (§17.3). International carriers, 3PLs and partner fleets plug in through the same adapter, which maps the carrier’s status codes to milestones. No paid tracking aggregator: at low volume, direct adapters are cheaper.</p>
+  <div class="card" style="padding:0;overflow:auto">
+    <table class="t"><thead><tr><th>Carrier</th><th>Use</th><th>How tracking works</th><th>Status</th></tr></thead><tbody>
+      <tr><td><b>PricePally own fleet</b> (<span class="mono">pp-fulfillment</span>)</td><td>100% of deliveries today</td><td>Driver GPS, live map, ETA, proof of delivery</td><td><span class="status now">This proposal</span></td></tr>
+      <tr><td><b>RedStar Express</b> (<span class="mono">redstar-fulfillment</span>)</td><td>International and domestic</td><td>Adapter polls carrier API every 2–4 h, or receives its webhook; events stored in <span class="mono">tracking.carrier_event</span></td><td><span class="status design">Provider is a stub</span></td></tr>
+      <tr><td><b>RTG</b> (<span class="mono">rtg-fulfillment</span>)</td><td>Carrier option</td><td>Same adapter pattern</td><td><span class="status design">Provider is a stub</span></td></tr>
+      <tr><td><b>Export</b> (<span class="mono">pp-export-fulfillment</span>)</td><td>Cross-border</td><td>Natural home for the export carrier adapter</td><td><span class="status design">Skeleton only</span></td></tr>
+      <tr><td><b>3PL / partner fleets</b></td><td>Overflow and interstate trunk legs</td><td>Same adapter interface</td><td><span class="status later">Stage 2+</span></td></tr>
+    </tbody></table>
+  </div>
+
+  <h2 class="h3">4. From order tracking to PricePally Logistics</h2>
+  <p class="sub">A roadmap, not a commitment: each stage starts only when its trigger is met (§17.2). Carrying goods for third parties (Stage 3b onward) needs a NIPOST courier licence first.</p>
+  <div class="stages">
+    <div class="stage cur"><span class="n">Stage 0 · now</span><b>Order tracking</b><p>Last-mile visibility for PricePally orders.</p><div class="trig">This proposal</div></div>
+    <div class="stage"><span class="n">Stage 1</span><b>Own the last mile</b><p>Dispatch planning (VROOM), zone polygons, vehicles, driver earnings, returns.</p><div class="trig">Stage 0 in all regions, ~10× volume, or manual dispatch bottleneck</div></div>
+    <div class="stage"><span class="n">Stage 2</span><b>First mile: farmers → hubs</b><p>Scheduled pickups, collection points, trunk legs, cold-chain flag.</p><div class="trig">Farmers project live; &gt; 20% of supply from onboarded farmers</div></div>
+    <div class="stage"><span class="n">Stage 3</span><b>Logistics for partners</b><p>(a) Partner order tracking, pulled forward to Phase 1–2. (b) Delivery-as-a-service, priced with the pp-fulfillment rate engine.</p><div class="trig">Partners API live + partner demand</div></div>
+    <div class="stage"><span class="n">Stage 4</span><b>Farmers as shippers</b><p>Booking via WhatsApp/SMS/USSD; payout on proof of delivery.</p><div class="trig">Stages 2 and 3 proven</div></div>
+    <div class="stage"><span class="n">Stage 5</span><b>Logistics as a product</b><p>Multi-tenant, SLA contracts, mixed fleet, dedicated logistics-core service.</p><div class="trig">Stage 3 revenue justifies a separate unit</div></div>
+  </div>
+  <div class="callout" style="margin-top:16px"><b>Cheap now, saves rewrites later:</b><span>tracking keys on a generic <span class="mono">shipment_ref</span> (<span class="mono">order:&lt;id&gt;</span> now; <span class="mono">po:</span>, <span class="mono">partner:</span>, <span class="mono">farm:</span> later), stops carry a type (dropoff / pickup) and direction (outbound / inbound), tokens carry an audience, and the <span class="mono">/v1</span> API is public-ready.</span></div>
+</main>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Architecture · PricePally Logistics</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+.toc{display:flex;gap:8px;flex-wrap:wrap;padding:20px 0 0}
+.toc a{font-size:13px;text-decoration:none;border:1px solid var(--line2);border-radius:99px;padding:5px 12px;background:#fff}
+.toc a:hover{border-color:var(--ink2)}
+.wf{display:grid;grid-template-columns:300px 1fr;gap:16px;margin-top:16px;align-items:start}
+.wf .card p{font-size:13.5px;margin:6px 0 0;color:var(--ink2)}
+.wf .card ol{margin:8px 0 0;padding-left:18px;font-size:13.5px}
+.wf .card li{margin:4px 0}
+.legend-row{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:10px}
+@media (max-width:1000px){.wf{grid-template-columns:1fr}}
+</style>
+</head>
+<body data-page="arch" data-surface="tracking-service + hooks in Medusa, ops backend, storefront, ops web app and drivers app">
+<div id="page-head"></div>
+
+<main class="wrap" style="padding-bottom:70px">
+  <nav class="toc">
+    <a href="#components">Components</a><a href="#wf-link">Workflow: tracking link</a><a href="#wf-milestone">Workflow: milestones</a><a href="#wf-live">Workflow: live location</a><a href="#wf-staff">Workflow: staff views</a><a href="#states">Stop states</a><a href="#data">Data &amp; API</a><a href="#hosting">Hosting &amp; languages</a>
+  </nav>
+
+  <h2 class="h3" id="components">Components</h2>
+  <p class="sub">One new deployable, <b>tracking-service</b>, next to the systems that already exist. No new message bus, database server, cache server, standalone console or observability stack (§4). Valhalla is added only if the heuristic ETA misses its target.</p>
+  <div class="diagram"><pre class="mermaid">
+flowchart TB
+  subgraph Clients["Clients (existing apps, extended)"]
+    direction LR
+    SF["Storefront<br/>/track/[token]"]
+    AW["Medusa admin<br/>support widget"]
+    OW["Ops web app<br/>fleet map"]
+    PG["Partners gateway"]
+    DA["Drivers app<br/>React Native"]
+  end
+  T["<b>tracking-service</b> (new)<br/>location ingest · ETA · nearby · snapshots<br/>TypeScript Phase 1 → Rust Phase 2+"]
+  subgraph Backends["Existing backends"]
+    direction LR
+    M["Medusa 2 · pp-2.0<br/>token signing · notifications · settings"]
+    O["Ops backend · NestJS<br/>stages · assignment · PoD · auth"]
+  end
+  subgraph Stores["Existing stores"]
+    direction LR
+    R[("Ops Redis<br/>hot state")]
+    P[("Ops Postgres<br/>tracking schema")]
+    S3[("S3 / nginx<br/>PMTiles · PoD photos")]
+  end
+  V["Valhalla<br/>deferred"]
+  SF -- "poll 3–60 s" --> T
+  AW -- "staff snapshot" --> T
+  OW -- "fleet, 5 s" --> T
+  PG -- "tracking object" --> T
+  DA -- "location 5 s / 3 s" --> T
+  DA -- "driver actions, PoD (unchanged)" --> O
+  O -- "status publish" --> R
+  T <--> R
+  T -- "history" --> P
+  T -- "nearby · running late" --> M
+  T -- "assigned stops" --> O
+  T -.-> V
+  SF -. tiles .-> S3
+  </pre></div>
+  <div class="grid g3" style="margin-top:16px">
+    <div class="card"><h3>New</h3><p class="cap" style="margin:6px 0 0">tracking-service (location ingest, latest position, ETA, “driver nearby”, public snapshot) · region-scoped PMTiles files · Valhalla only if needed.</p></div>
+    <div class="card"><h3>Changed (additive)</h3><p class="cap" style="margin:6px 0 0">Medusa: token subscriber, <span class="mono">tracking_url</span> in templates, tracking-event route, admin widget. Ops: status publish, PoD photo, tracking schema. Storefront page, ops-app map, drivers-app location, gateway tracking object.</p></div>
+    <div class="card"><h3>Removed from v2</h3><p class="cap" style="margin:6px 0 0">NATS, separate logistics-api, separate Postgres/Timescale/PostGIS, Valkey, VROOM, self-hosted Nominatim, standalone Vue console, new observability stack, k3s. Each returns only when a later stage needs it (§17.4).</p></div>
+  </div>
+
+  <h2 class="h3" id="wf-link">Workflow 1 · Order placed → tracking link</h2>
+  <div class="wf">
+    <div class="card"><h3>Stateless signed links</h3>
+      <ol><li>A Medusa subscriber on <span class="mono">order.placed</span> signs one token per audience: buyer, plus recipient for gifts.</li>
+      <li>Token = <span class="mono">HMAC(secret, order_id ‖ audience ‖ expiry)</span>. No token table, no PII inside.</li>
+      <li>The existing WhatsApp/SMS/email/push templates carry the link.</li>
+      <li>tracking-service only verifies tokens. Support can revoke one with a per-order key in Redis.</li></ol></div>
+    <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant C as Customer
+  participant M as Medusa
+  participant N as Notification modules
+  participant T as tracking-service
+  C->>M: Place order (gift? recipient + alias)
+  M->>M: Subscriber signs buyer (+ recipient) token
+  M->>N: Order confirmed + tracking_url
+  N-->>C: WhatsApp / email / push with link
+  C->>T: GET /v1/track/{token}
+  T->>T: Verify HMAC, audience, expiry
+  T-->>C: Snapshot (milestones, window, next_poll_s)
+    </pre></div>
+  </div>
+
+  <h2 class="h3" id="wf-milestone">Workflow 2 · Ops stage change → customer milestone</h2>
+  <div class="wf">
+    <div class="card"><h3>No new tooling for the floor</h3>
+      <ol><li>Staff update stages and drivers act exactly as today.</li>
+      <li>Where ops already writes driver audit, stage or assignment, it also publishes <span class="mono">{order_id, driver_id, status, stage, ts}</span>.</li>
+      <li>Scenario A: ops Redis channel <span class="mono">tracking:order-status</span>. Scenario B: HMAC-signed webhook, retried with BullMQ.</li>
+      <li>tracking-service refreshes the cached snapshot. The next poll returns it; unchanged snapshots return <span class="mono">304</span>.</li>
+      <li>A missed message self-heals on the next trip refresh (≤ 60 s).</li></ol></div>
+    <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant F as Floor / QCO (ops web app)
+  participant O as Ops backend
+  participant R as Ops Redis
+  participant T as tracking-service
+  participant S as Storefront page
+  F->>O: Mark "qco checked" (existing action)
+  O->>O: Write stage + audit (existing)
+  O->>R: PUBLISH tracking:order-status
+  R-->>T: Status message
+  T->>R: Update trk:shp:{ref}:snap
+  S->>T: Poll GET /v1/track/{token} (ETag)
+  T-->>S: 200 "Quality checked" (else 304)
+    </pre></div>
+  </div>
+
+  <h2 class="h3" id="wf-live">Workflow 3 · Live location, ETA and “driver nearby”</h2>
+  <div class="wf">
+    <div class="card"><h3>Demand-driven sampling</h3>
+      <ol><li>The driver posts batched points every 5 s, on trips only.</li>
+      <li>Each customer poll sets a 20-second <span class="mono">watch</span> flag. When the next stop’s customer is watching, the ping response asks for 3 s.</li>
+      <li>On each ping: update position, recompute the heuristic ETA, check the geofence (~500 m or ETA ≤ 5 min).</li>
+      <li>“Nearby” goes once per order through Medusa’s notification modules.</li>
+      <li>History is downsampled to 1 point per 30 s in ops Postgres, kept for 30 days.</li></ol></div>
+    <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant D as Drivers app
+  participant T as tracking-service
+  participant R as Ops Redis
+  participant P as Ops Postgres
+  participant M as Medusa
+  participant C as Customer page
+  C->>T: Poll snapshot (sets watch flag, 20 s TTL)
+  D->>T: POST /v1/driver/locations (ops token)
+  T->>R: Set trk:drv:{id}:pos · read watch flag
+  T->>T: ETA = remaining stops × (distance ÷ speed) + service time
+  T-->>D: { next_interval_s: 3 }
+  alt within 500 m or ETA ≤ 5 min
+    T->>M: POST tracking-event "nearby" (once)
+    M-->>C: WhatsApp / push "Driver nearby"
+  end
+  T->>P: Every 30 s: location_sample
+  C->>T: Poll every 3 s → position + ETA
+    </pre></div>
+  </div>
+
+  <h2 class="h3" id="wf-staff">Workflow 4 · Staff and partner views</h2>
+  <div class="wf">
+    <div class="card"><h3>Read-only, role-checked</h3>
+      <ol><li>Support: Medusa admin widget calls <span class="mono">GET /v1/orders/{id}/tracking</span> with staff auth.</li>
+      <li>Logistics admins: the ops web app polls <span class="mono">GET /v1/fleet?region=&amp;batch=</span> every 5 s.</li>
+      <li>Reassignment stays in the existing ops flow; ETAs on both trips are recomputed.</li>
+      <li>Partners: the gateway adds a <span class="mono">tracking</span> object under its own HMAC auth and scopes.</li></ol></div>
+    <div class="diagram"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant W as Medusa admin widget
+  participant A as Ops web app
+  participant G as Partners gateway
+  participant T as tracking-service
+  participant O as Ops backend
+  W->>T: GET /v1/orders/{id}/tracking (staff role)
+  T-->>W: Timeline, ETA, last ping, PoD
+  A->>T: GET /v1/fleet?region=LG&batch=A (every 5 s)
+  T-->>A: Drivers, stops, at-risk, silent
+  A->>O: Reassign stop (existing flow)
+  O-->>T: Status message → ETAs recomputed on both trips
+  G->>T: Snapshot for partner order
+  T-->>G: tracking object → partner response / webhook
+    </pre></div>
+  </div>
+
+  <h2 class="h3" id="states">Trip and stop states</h2>
+  <p class="sub">Ops stays the authority for assignment. tracking-service keeps a derived state per stop so ETAs and the page react to real-world changes. Out-of-order events resolve to the highest-ranked state (§4.7).</p>
+  <div class="diagram"><pre class="mermaid">
+stateDiagram-v2
+  [*] --> Scheduled: order placed
+  Scheduled --> Preparing: ops stages
+  Preparing --> Ready: qco checked
+  Ready --> Assigned: driver set / accepted
+  Assigned --> Ready: driver rejected
+  Assigned --> OutForDelivery: enroute / OFD
+  OutForDelivery --> Approaching: within N stops or ETA threshold
+  Approaching --> Arrived: geofence / manual
+  Arrived --> Delivered: delivered + PoD
+  Arrived --> NotAvailable: customer not available
+  NotAvailable --> Approaching: retry same trip
+  NotAvailable --> Rescheduled: re-attempt policy
+  OutForDelivery --> Reassigned: moved to another driver
+  Reassigned --> OutForDelivery: ETA recomputed
+  Scheduled --> Rescheduled: carry-over / order edit
+  Rescheduled --> Scheduled
+  Delivered --> [*]
+  </pre></div>
+
+  <h2 class="h3" id="data">Data and API</h2>
+  <div class="grid g2">
+    <div>
+      <div class="card" style="margin-bottom:12px"><h3>Hot state · ops Redis</h3>
+        <table class="t" style="margin-top:6px"><tbody>
+          <tr><td class="mono">trk:drv:{id}:pos</td><td>Latest position, TTL 10 min</td></tr>
+          <tr><td class="mono">trk:drv:{id}:trip</td><td>Ordered stops, refreshed from ops</td></tr>
+          <tr><td class="mono">trk:shp:{ref}:snap</td><td>Public snapshot JSON</td></tr>
+          <tr><td class="mono">trk:shp:{ref}:watch</td><td>“Customer is viewing”, TTL 20 s</td></tr>
+        </tbody></table></div>
+      <div class="card"><h3>Persistent · ops Postgres <span class="mono">tracking</span> schema</h3>
+        <table class="t" style="margin-top:6px"><tbody>
+          <tr><td class="mono">location_sample</td><td>1 point / 30 s per on-trip driver; daily partitions dropped after 30 days</td></tr>
+          <tr><td class="mono">stop_result</td><td>Per stop: first and last ETA, arrival, delivery, learned delivery point; basis for SLAs and ETA learning</td></tr>
+          <tr><td class="mono">carrier_event</td><td>Only when cross-border launches</td></tr>
+        </tbody></table>
+        <p class="cap" style="margin:10px 0 0">Milestones, assignment, PoD and audit stay in the ops backend’s existing tables. No duplication.</p></div>
+    </div>
+    <div>
+      <pre class="code"><span class="c"># contracts/openapi.yaml (excerpt, §4.8)</span>
+GET  /v1/track/{token}              <span class="c"># public: buyer / recipient</span>
+GET  /v1/orders/{order_id}/tracking <span class="c"># staff: support widget</span>
+GET  /v1/fleet?region=LG&amp;batch=A    <span class="c"># staff: live map</span>
+POST /v1/driver/locations           <span class="c"># driver: ops token</span>
+GET  /v1/config/public?region=LG    <span class="c"># public settings subset</span>
+
+<span class="c"># Snapshot (~300–600 bytes)</span>
+{ <span class="k">"display_id"</span>: 48213, <span class="k">"audience"</span>: <span class="s">"buyer"</span>,
+  <span class="k">"state"</span>: <span class="s">"approaching"</span>,
+  <span class="k">"window"</span>: { <span class="k">"batch"</span>: <span class="s">"A"</span>, <span class="k">"label"</span>: <span class="s">"Early Delivery"</span>,
+              <span class="k">"start"</span>: <span class="s">"08:00"</span>, <span class="k">"end"</span>: <span class="s">"12:00"</span> },
+  <span class="k">"eta"</span>: { <span class="k">"earliest"</span>: <span class="s">"10:20"</span>, <span class="k">"latest"</span>: <span class="s">"10:35"</span>,
+           <span class="k">"stops_before"</span>: 1 },
+  <span class="k">"driver"</span>: { <span class="k">"first_name"</span>: <span class="s">"Tunde"</span>,
+              <span class="k">"vehicle"</span>: <span class="s">"Motorbike · Red"</span> },
+  <span class="k">"position"</span>: { … },   <span class="c"># only within N stops</span>
+  <span class="k">"pod"</span>: null, <span class="k">"next_poll_s"</span>: 3 }
+
+<span class="c"># Errors</span>
+401 TOKEN_INVALID · 410 TOKEN_EXPIRED · 404 · 429 (Retry-After)</pre>
+    </div>
+  </div>
+
+  <h2 class="h3" id="hosting">Hosting and languages</h2>
+  <p class="sub">The ops backend shares an m5.large with ERPNext. Two weeks of measurement in Phase 0 decide where tracking runs (§16). Early read: Scenario B is the likely outcome.</p>
+  <div class="grid g2">
+    <div class="card"><div class="card-h"><h3>Scenario A · spare capacity</h3><span class="tag">~$0 extra</span></div>
+      <p class="cap" style="margin:0">tracking-service runs as a resource-capped container on the ops box, uses ops Redis pub/sub, and sits behind the existing <span class="mono">nginx-proxy</span>.</p></div>
+    <div class="card"><div class="card-h"><h3>Scenario B · no spare capacity</h3><span class="tag">~$12–25 / month</span></div>
+      <p class="cap" style="margin:0">One small ARM instance in the same VPC with its own small Redis. Ops pushes status changes over a signed webhook.</p></div>
+  </div>
+  <div class="diagram" style="margin-top:16px"><pre class="mermaid">
+flowchart LR
+  subgraph OpsBox["Existing ops / ERPNext EC2 box (unchanged)"]
+    OPS[ops-prod]
+    RD[(ops Redis)]
+    ERP[ERPNext]
+  end
+  subgraph TrkBox["Scenario B: tracking instance (ARM, same VPC)"]
+    NP2[nginx-proxy + acme]
+    TRK["tracking container<br/>TS → Rust"]
+    TR[(small Redis)]
+    V["Valhalla (if added)"]
+  end
+  PG[(ops Postgres)]
+  OPS -- "signed webhook (BullMQ retry)" --> NP2 --> TRK
+  TRK -- "assigned stops (cached)" --> OPS
+  TRK <--> TR
+  TRK --> PG
+  TRK -. route / ETA .-> V
+  </pre></div>
+  <div class="card" style="margin-top:16px;padding:0;overflow:auto">
+    <table class="t"><thead><tr><th>Part</th><th>Language</th><th>Why</th></tr></thead><tbody>
+      <tr><td>Hooks in Medusa, ops backend, storefront, ops-app map, admin widget, drivers app</td><td>TypeScript / React Native</td><td>They live in existing repos</td></tr>
+      <tr><td>Phase 1 tracking-service (milestone snapshot, token verification, support endpoint)</td><td>TypeScript (NestJS, own process)</td><td>Low load; reuses ops entities, auth and config; ships in weeks</td></tr>
+      <tr><td>Phase 2+ hot path (location ingest, sampling, geofence, ETA, snapshot serving)</td><td><b>Rust (recommended)</b></td><td>At 100×: ~1,000 pings/s and ~9,000 snapshot requests/s on 2–3 small replicas, flat memory, no GC pauses</td></tr>
+    </tbody></table>
+  </div>
+  <div class="callout" style="margin-top:16px"><b>Low switching risk:</b><span>the TypeScript and Rust services serve the same OpenAPI contract. The cutover is an nginx route change per endpoint (<span class="mono">/v1/driver/*</span> first, then <span class="mono">/v1/track/*</span>), and rollback is the reverse. Confirmed by a 2-day benchmark spike in Phase 0.</span></div>
+</main>
+
+<script src="assets/app.js"></script>
+</body>
+</html>

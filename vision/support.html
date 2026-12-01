@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Support · PricePally Logistics</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+.admin-frame{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;margin:22px 0 40px;background:var(--panel2)}
+.admin-top{display:flex;gap:12px;align-items:center;padding:10px 16px;background:#fff;border-bottom:1px solid var(--line);font-size:13px;flex-wrap:wrap}
+.admin-top .crumb{color:var(--muted)}
+.o360{display:grid;grid-template-columns:1fr 330px;gap:16px;padding:16px}
+.widget-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ev{display:grid;grid-template-columns:78px 78px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13.5px;align-items:start}
+.ev:last-child{border-bottom:0}
+.ev time{font-family:var(--mono);font-size:12px;color:var(--muted);padding-top:2px}
+.src{font-family:var(--mono);font-size:10.5px;font-weight:600;padding:2px 6px;border-radius:5px;text-align:center}
+.src.medusa{background:#ece8ff;color:#5b3fd0}.src.ops{background:var(--cream);color:var(--amber-deep)}.src.driver{background:var(--green-bg);color:var(--green)}
+.src.tracking{background:#e3f0fb;color:#1f5f9a}.src.message{background:var(--warn-bg);color:var(--warn)}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.filters button{border:1px solid var(--line2);background:#fff;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600;color:var(--muted)}
+.filters button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.act{display:flex;flex-direction:column;gap:8px}
+.replay{height:300px}
+input[type=range]{width:100%;accent-color:var(--orange)}
+.state-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:12px 0}
+.state-strip>div{padding:10px 12px;border-right:1px solid var(--line);font-size:13px}
+.state-strip>div:last-child{border-right:0}
+.state-strip span{display:block;font-size:11.5px;color:var(--muted)}
+@media (max-width:1100px){.o360{grid-template-columns:1fr}.state-strip{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body data-page="support" data-surface="Medusa admin · tracking widget on the order page · GET /v1/orders/{id}/tracking (staff auth)">
+<div id="page-head"></div>
+
+<main class="wrap">
+  <div class="admin-frame">
+    <div class="admin-top"><b>Medusa admin</b><span class="crumb">Orders › #48207</span><span style="flex:1"></span>
+      <input class="input" style="width:220px;padding:6px 10px" placeholder="Search order #, phone or email" value="#48207">
+      <div class="seg" id="tab-seg"><button data-t="timeline" class="on">Tracking</button><button data-t="replay">Trip replay</button><button data-t="risk">At-risk orders</button></div></div>
+
+    <div class="o360">
+      <div>
+        <div class="card" id="p-timeline">
+          <div class="widget-h"><h3 style="margin:0">Tracking</h3><span class="tag dot amber">Driver nearby</span><span class="tag">🎁 gift · surprise policy</span></div>
+          <div class="state-strip">
+            <div><span>ETA</span>10:20–10:35</div>
+            <div><span>Window</span>Batch A · ≤ 12:00</div>
+            <div><span>Driver</span>Tunde · stop 3 of 7</div>
+            <div><span>Last ping</span><b style="color:var(--green)">6 s ago 🟢</b></div>
+          </div>
+          <div class="filters" id="filters"></div>
+          <div id="events"></div>
+        </div>
+
+        <div class="card" id="p-replay" hidden>
+          <div class="card-h"><h3>Trip replay · Tunde · Thu 4 Dec</h3><span class="tag">Role-gated · audited · up to 30 days</span></div>
+          <div class="map replay"><svg viewBox="150 180 560 300" preserveAspectRatio="xMidYMid slice" id="replay-map"></svg></div>
+          <input type="range" min="0" max="100" value="100" id="scrub" style="margin-top:12px">
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;color:var(--muted)"><span>09:10 out for delivery</span><span id="scrub-t">10:27 delivered</span></div>
+          <div class="grid g3" style="margin-top:14px">
+            <div class="card kpi"><span>Arrived (geofence)</span><b style="font-size:20px">10:24</b></div>
+            <div class="card kpi"><span>Delivery point vs address</span><b style="font-size:20px">14 m</b></div>
+            <div class="card kpi"><span>Proof</span><b style="font-size:20px">Photo ✓</b></div>
+          </div>
+          <p class="note" style="margin-top:12px">Dispute playbook (§9.4): check the PoD photo, the delivery point against the address point and the replay. Escalate if they don’t match.</p>
+        </div>
+
+        <div class="card" id="p-risk" hidden>
+          <div class="card-h"><h3>Orders at risk of being late</h3><span class="muted" style="font-size:12.5px">Message customers before they ask</span></div>
+          <table class="t"><thead><tr><th>Order</th><th>Customer</th><th>ETA</th><th>Window</th><th></th></tr></thead><tbody>
+            <tr><td class="mono">#48173 <span class="tag amber">premium</span></td><td>Funmi A.</td><td>12:25</td><td>A · ≤ 12:00</td><td><button class="btn sm" onclick="toast('Macro with the live ETA and tracking link copied')">Message</button></td></tr>
+            <tr><td class="mono">#48226</td><td>Kunle B.</td><td>12:20</td><td>A · ≤ 12:00</td><td><button class="btn sm" onclick="toast('Macro with the live ETA and tracking link copied')">Message</button></td></tr>
+            <tr><td class="mono">#48180</td><td>Ngozi E.</td><td>12:14</td><td>A · ≤ 12:00</td><td><button class="btn sm" onclick="toast('Macro with the live ETA and tracking link copied')">Message</button></td></tr>
+          </tbody></table>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h3>Order</h3>
+          <div style="font-size:13.5px;margin-top:6px;display:grid;gap:4px">
+            <div><b>Recipient:</b> Ada O. · Lekki Phase 1</div>
+            <div><b>Buyer:</b> Chinedu O. · billing country UK</div>
+            <div><b>Sender alias:</b> “Chinedu”</div>
+            <div><b>Notes:</b> carry to floor 4 · 38 kg · 1 substitution</div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h3>Actions</h3>
+          <div class="act" style="margin-top:10px">
+            <button class="btn block" onclick="toast('Recipient link resent to Ada on WhatsApp')">↻ Resend tracking link</button>
+            <button class="btn block" onclick="toast('Opens WhatsApp to Tunde')">Contact driver</button>
+            <button class="btn block" onclick="toast('Instructions updated; the driver’s stop card refreshes')">Update instructions or pin</button>
+            <button class="btn block" onclick="toast('Opens the existing order-edit flow (reschedule may change the batch fee)')">Reschedule via order edit</button>
+            <button class="btn block" onclick="toast('Link revoked. Anyone with the old link sees “link expired”')">Revoke link</button>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h3>Messages sent</h3>
+          <div style="font-size:13px;display:grid;gap:8px;margin-top:10px">
+            <div>Buyer · email · Order confirmed + link <span class="tag ok" style="float:right">Opened</span></div>
+            <div>Buyer · WhatsApp · Out for delivery <span class="tag ok" style="float:right">Read</span></div>
+            <div>Recipient · WhatsApp · Driver nearby <span class="tag" style="float:right">Delivered</span></div>
+            <div class="muted">Recipient gets only “nearby” and “delivered” (surprise policy)</div>
+          </div>
+        </div>
+        <div class="card" style="margin-top:16px">
+          <h3>Reply with live ETA</h3>
+          <textarea class="input" rows="4" style="margin-top:8px;font-size:13px">Hi Chinedu, Ada’s order is next on Tunde’s route and should arrive between 10:20 and 10:35 Lagos time. You can follow it live here: pricepally.com/track/…</textarea>
+          <button class="btn dark sm" style="margin-top:8px" onclick="toast('Macro copied')">Copy macro</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="assets/app.js"></script>
+<script>
+const EV = [
+  ['Thu 10:14', 'tracking', 'Geofence: within 500 m → “driver nearby” sent to recipient'],
+  ['Thu 09:52', 'driver', 'Stop 2 delivered (#48201); #48207 is now next'],
+  ['Thu 09:10', 'driver', 'Enroute · out for delivery'],
+  ['Thu 09:10', 'message', 'Buyer: WhatsApp “Out for delivery” with tracking link'],
+  ['Thu 08:40', 'ops', 'Assigned to Tunde · stop 3 (auto-assign by zone priority) · accepted'],
+  ['Thu 07:55', 'ops', 'QCO checked · gift: invoice left out of the bag'],
+  ['Thu 06:50', 'ops', 'Floor sorted'],
+  ['Thu 05:40', 'ops', 'Procurement started'],
+  ['Wed 19:05', 'medusa', 'Order edited: Ugu leaves unavailable → Spinach substituted'],
+  ['Wed 18:02', 'medusa', 'Order placed · gift · Batch A Thu · buyer and recipient tokens issued'],
+  ['Wed 18:02', 'message', 'Buyer: email confirmation with tracking link'],
+];
+const SRCS = ['all', 'medusa', 'ops', 'driver', 'tracking', 'message'];
+let flt = 'all';
+function drawEv() {
+  $('#filters').innerHTML = SRCS.map(s => `<button class="${s === flt ? 'on' : ''}" data-s="${s}">${s === 'all' ? 'All sources' : s}</button>`).join('');
+  $('#events').innerHTML = EV.filter(e => flt === 'all' || e[1] === flt).map(e => `<div class="ev"><time>${e[0]}</time><span class="src ${e[1]}">${e[1]}</span><span>${e[2]}</span></div>`).join('');
+}
+$('#filters').onclick = e => { const b = e.target.closest('button'); if (b) { flt = b.dataset.s; drawEv(); } };
+drawEv();
+$('#replay-map').innerHTML = baseMap() + `<path id="rp" d="M380 150 C400 200 520 230 600 215 C610 260 560 330 520 380 S560 420 600 410" fill="none" stroke="#fc6a05" stroke-width="5" stroke-linecap="round" opacity=".35"/>
+  <circle cx="606" cy="400" r="18" fill="#fc6a05" opacity=".12"/><circle cx="600" cy="410" r="7" fill="#fff" stroke="#0e0d0d" stroke-width="2"/><circle cx="609" cy="402" r="5" fill="#3f8a3f"/>
+  <circle id="ghost" r="10" fill="#fab814" stroke="#0e0d0d" stroke-width="3" cx="609" cy="402"/>`;
+const path = document.getElementById('rp');
+$('#scrub').oninput = e => { const L = path.getTotalLength(), p = path.getPointAtLength(L * e.target.value / 100); const g = $('#ghost'); g.setAttribute('cx', p.x); g.setAttribute('cy', p.y); const mins = Math.round(77 * e.target.value / 100), t = 9 * 60 + 10 + mins; $('#scrub-t').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}${e.target.value == 100 ? ' delivered' : ''}`; };
+$('#tab-seg').onclick = e => { const b = e.target.closest('button'); if (!b) return; $$('#tab-seg button').forEach(x => x.classList.toggle('on', x === b)); ['timeline', 'replay', 'risk'].forEach(t => $('#p-' + t).hidden = b.dataset.t !== t); };
+</script>
+</body>
+</html>

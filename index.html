@@ -1,0 +1,1532 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pricepally Logistics · Proposal Reviewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&display=swap">
+<style>
+/* ──────────────────────────────────────────────────────────────
+   THE LAB · PricePally edition
+   A working environment, not a brochure: terminal chrome, mono
+   labels, file-tree navigation, blinking cursor, faint scan lines.
+   Brand: amber #FAB814 (logo #F7AF14), deep amber #B2830E,
+   orange #FC6A05, cream #FFF8E8, green #549854, ink #0E0D0D.
+   Light = lab notebook on cream.  Dark = amber phosphor on black.
+   ────────────────────────────────────────────────────────────── */
+:root{
+  /* surfaces */
+  --bg:#ffffff;--panel:#ffffff;--panel2:#f7f7f6;--line:#ececea;--line2:#dcdcd9;
+  /* ink */
+  --ink:#0e0d0d;--ink2:#3b3d42;--muted:#6b6e73;--faint:#a3a6ab;
+  /* brand */
+  --amber:#fab814;--amber2:#e4a712;--amber-deep:#8a6408;--orange:#fc6a05;--green:#3f7f3f;
+  --accent:var(--amber-deep);--accent-fill:var(--amber);--accent-ink:#0e0d0d;--accent-soft:#fef6e0;
+  --glow:transparent;
+  /* decisions: agree / challenge / change / added */
+  --d0:#3f7f3f;--d0-bg:#e7f2e2;--d1:#c8243f;--d1-bg:#fde8ec;--d2:#c25204;--d2-bg:#fff0e3;--d3:#7a4f8c;--d3-bg:#f4ecf6;
+  --mark:#ffeaa6;--code:#f7f7f6;
+  --grid:rgba(37,99,200,.13);--scan:rgba(30,64,150,.03);
+  --shadow:0 0 0 1px var(--line);
+  --sans:"Geist",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  --mono:"Geist Mono",ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",Menlo,monospace;
+  color-scheme:light;
+}
+[data-theme="dark"]{
+  --bg:#0b0a09;--panel:#12110e;--panel2:#1b1914;--line:#2c2820;--line2:#463e2b;
+  --ink:#f5efe0;--ink2:#d4cbb6;--muted:#9a917c;--faint:#5f584a;
+  --accent:#fab814;--accent-fill:#fab814;--accent-ink:#0e0d0d;--accent-soft:#2b220c;
+  --glow:rgba(250,184,20,.35);
+  --d0:#6fbf6f;--d0-bg:#12230f;--d1:#ff5c78;--d1-bg:#2c0f15;--d2:#ff8a3d;--d2-bg:#2c1607;--d3:#c59ad6;--d3-bg:#221829;
+  --mark:#5a4308;--code:#17150f;
+  --grid:rgba(250,184,20,.035);--scan:rgba(0,0,0,.12);
+  --shadow:0 0 0 1px var(--line);
+  color-scheme:dark;
+}
+
+/* ── base ── */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.6 var(--sans);overflow:hidden;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:24px 24px;-webkit-font-smoothing:antialiased}
+/* scan lines over everything, never in the way */
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;
+  background:repeating-linear-gradient(to bottom,transparent 0,transparent 2px,var(--scan) 3px,transparent 4px)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}
+code,pre{font-family:var(--mono)}
+::selection{background:var(--amber);color:#0e0d0d}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--accent-fill);outline-offset:1px}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-thumb{background:var(--line2);border:3px solid transparent;background-clip:padding-box;border-radius:0}
+*::-webkit-scrollbar-track{background:transparent}
+
+/* ── top bar: a shell prompt ── */
+.topbar{height:52px;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);font-family:var(--mono);font-size:12.5px}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;white-space:nowrap;letter-spacing:-.1px}
+.brand .logo{width:20px;height:24px;flex:none;filter:drop-shadow(0 0 6px var(--glow))}
+.brand .path{color:var(--muted);font-weight:500}
+.brand .path b{color:var(--ink);font-weight:600}
+.brand .prompt{color:var(--accent)}
+.brand small{font-weight:500;color:var(--faint);margin-left:4px}
+.cursor{display:inline-block;width:.6em;height:1.1em;background:var(--accent-fill);vertical-align:-.18em;margin-left:2px;animation:blink 1.05s steps(1) infinite;box-shadow:0 0 8px var(--glow)}
+@keyframes blink{50%{opacity:0}}
+.spacer{flex:1}
+.src{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px}
+.src:not(:empty)::before{content:"● ";color:var(--d0)}
+.btn{font-family:var(--mono);font-size:12px;font-weight:500;border:1px solid var(--line2);background:var(--panel);border-radius:3px;padding:6px 11px;white-space:nowrap;transition:border-color .12s,background .12s,color .12s}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--accent-fill);color:var(--accent-ink);border-color:var(--accent-fill);font-weight:700}
+.btn.primary:hover{background:var(--amber2);border-color:var(--amber2);color:var(--accent-ink);box-shadow:0 0 12px var(--glow)}
+.btn.primary::before{content:"$ ";opacity:.55}
+.btn.small{padding:3px 8px;font-size:11.5px;border-radius:2px}
+.btn.ghost{background:transparent;border-style:dashed}
+.btn:disabled{opacity:.45;cursor:default}
+#theme-btn{min-width:34px}
+.btn.vision{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--ink)}
+.btn.vision .ext{opacity:.7}
+.btn.vision:hover .ext{opacity:1}
+.inp{border:1px solid var(--line2);background:var(--panel);border-radius:3px;padding:6px 10px;min-width:0;font-family:var(--mono);font-size:12.5px}
+.inp::placeholder{color:var(--faint)}
+.inp:focus,textarea:focus,select:focus{outline:none;border-color:var(--ink2);box-shadow:none}
+[data-theme="dark"] .inp:focus,[data-theme="dark"] textarea:focus,[data-theme="dark"] select:focus{border-color:var(--accent-fill);box-shadow:0 0 0 3px var(--accent-soft)}
+
+/* ── layout ── */
+.layout{display:grid;grid-template-columns:270px 1fr;height:calc(100% - 52px)}
+/* nav reads like a file system */
+.nav{border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:12px 8px;font-family:var(--mono);font-size:12.5px}
+.nav-top{display:flex;flex-direction:column;gap:1px;margin-bottom:8px}
+.nav-link{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:2px;border:0;border-left:2px solid transparent;background:transparent;text-align:left;width:100%;color:var(--ink2)}
+.nav-link::before{content:"›";color:var(--faint)}
+.nav-link:hover{background:var(--panel2);color:var(--ink)}
+.nav-link.active{background:var(--accent-soft);border-left-color:var(--accent-fill);color:var(--ink);font-weight:600}
+.nav-link.active::before{color:var(--accent)}
+.nav-group{font-size:11px;font-weight:600;color:var(--faint);padding:14px 10px 4px;text-transform:lowercase}
+.nav-group::before{content:"▾ ~/";color:var(--muted)}
+.nav-doc{display:block;padding:6px 10px 6px 12px;border-radius:2px;border:0;border-left:2px solid transparent;background:transparent;text-align:left;width:100%;position:relative}
+.nav-doc::before{content:"├─";position:absolute;left:-2px;top:6px;color:var(--line2);font-size:12px}
+.nav-doc:hover{background:var(--panel2)}
+.nav-doc.active{background:var(--accent-soft);border-left-color:var(--accent-fill)}
+.nav-doc .t{display:flex;gap:7px;align-items:center;font-weight:600;font-size:12.5px;padding-left:14px}
+.nav-doc .p{font-size:10.5px;color:var(--muted);margin:2px 0 0 39px}
+.bar{height:3px;background:var(--panel2);overflow:hidden;margin:5px 0 0 39px}
+.bar i{display:block;height:100%;background:var(--accent-fill)}
+.main{overflow:hidden;display:flex;flex-direction:column;min-width:0}
+
+/* ── doc header ── */
+.dochead{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap;font-family:var(--mono)}
+.dochead h1{font-size:13.5px;margin:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:420px}
+.dochead h1::before{content:"cat ";color:var(--accent);font-weight:500}
+.badge{font-family:var(--mono);font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:2px;border:1px solid var(--line2);background:transparent;color:var(--ink2);white-space:nowrap;text-transform:uppercase;letter-spacing:.4px}
+.tabs{display:flex;border:1px solid var(--line2);border-radius:3px;padding:0;overflow:hidden}
+.tab{font-family:var(--mono);font-size:12px;border:0;background:transparent;padding:5px 13px;border-radius:0;font-weight:600;color:var(--muted)}
+.tab+.tab{border-left:1px solid var(--line2)}
+.tab.on{background:var(--accent-fill);color:var(--accent-ink);box-shadow:none}
+.prog{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
+
+/* ── home: the REPL ── */
+.scroll{overflow:auto;flex:1}
+.home{padding:26px 28px;max-width:1240px}
+.home h2{font-family:var(--mono);margin:0 0 6px;font-size:22px;font-weight:600;letter-spacing:-.4px;display:inline-block;white-space:nowrap;
+  animation:typing 1.4s steps(38,end) both}
+.home h2::before{content:"> ";color:var(--accent)}
+.home h2::after{content:"";display:inline-block;width:.55em;height:1em;background:var(--accent-fill);vertical-align:-.12em;margin-left:4px;animation:blink 1.05s steps(1) infinite;box-shadow:0 0 10px var(--glow)}
+@keyframes typing{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.lead{color:var(--muted);margin:2px 0 18px;max-width:900px}
+.lead::before{content:"// ";font-family:var(--mono);color:var(--faint)}
+.tldr{border:1px solid var(--line);border-radius:3px;background:var(--panel);margin:14px 0 18px;position:relative}
+.tldr::before{content:"";position:absolute;left:-1px;top:-1px;width:16px;height:16px;border-left:2px solid var(--accent-fill);border-top:2px solid var(--accent-fill)}
+.tldr-top{display:flex;align-items:center;gap:10px;padding:8px 14px;border-bottom:1px solid var(--line);font-family:var(--mono)}
+.tldr-tag{font-size:11px;font-weight:700;background:var(--accent-fill);color:var(--accent-ink);padding:2px 7px;border-radius:2px}
+.tldr-sub{font-size:11px;color:var(--muted)}
+.tldr-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr}
+.tldr-col{padding:12px 16px 14px;border-right:1px solid var(--line)}
+.tldr-col:last-child{border-right:0}
+.tldr-h{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--ink);margin-bottom:6px}
+.tldr-col.features .tldr-h::before{content:"[+] ";color:var(--accent)}
+.tldr-col.benefits .tldr-h::before{content:"[↑] ";color:var(--d0)}
+.tldr-col.benefits{background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}
+.tldr-col.benefits li{color:var(--ink)}
+.tldr-col.approach .tldr-h::before{content:"[>] ";color:var(--d2)}
+.tldr ul{margin:0;padding-left:16px;font-size:13px;line-height:1.5;color:var(--ink2)}
+.tldr li{margin:4px 0;text-wrap:pretty}
+.tldr li::marker{content:"– ";color:var(--faint)}
+.tldr b{color:var(--ink);font-weight:650}
+@media (max-width:1100px){.tldr-grid{grid-template-columns:1fr}.tldr-col{border-right:0;border-bottom:1px solid var(--line)}.tldr-col:last-child{border-bottom:0}}
+.howto{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:30px 16px 12px;margin:0 0 22px;font-size:13px;color:var(--ink2)}
+.howto::before{content:"README.md";position:absolute;top:0;left:0;right:0;padding:4px 12px;font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--panel2);border-bottom:1px solid var(--line)}
+.howto b{font-family:var(--mono);font-weight:600;color:var(--ink)}
+.howto ol{margin:6px 0 0;padding-left:22px}
+.howto li::marker{font-family:var(--mono);color:var(--accent)}
+.group-title{font-family:var(--mono);font-size:11.5px;font-weight:600;color:var(--muted);margin:22px 0 10px;display:flex;align-items:center;gap:10px}
+.group-title::before{content:"ls ./";color:var(--accent)}
+.group-title::after{content:"";flex:1;border-top:1px dashed var(--line2)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));gap:12px}
+/* each card is a project file */
+.card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:3px;padding:14px;display:flex;flex-direction:column;gap:10px;transition:border-color .15s,box-shadow .15s}
+.card::before{content:"";position:absolute;left:-1px;top:-1px;width:14px;height:14px;border-left:2px solid var(--accent-fill);border-top:2px solid var(--accent-fill)}
+.card:hover{border-color:var(--line2);box-shadow:0 0 0 1px var(--line2),0 6px 24px -12px var(--glow)}
+.card .top{display:flex;gap:10px;align-items:flex-start}
+.card .ic{font-size:20px;line-height:1}
+.card .nm{font-family:var(--mono);font-weight:600;font-size:13px;word-break:break-all}
+.card .ty{font-family:var(--mono);font-size:11px;color:var(--muted);text-transform:lowercase}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font-family:var(--mono);font-size:10.5px;padding:1px 6px;border-radius:2px;border:1px solid var(--line);background:var(--panel2);color:var(--ink2);white-space:nowrap}
+.chip.warn{background:var(--d2-bg);color:var(--d2);border-color:transparent}
+.chip.bad{background:var(--d1-bg);color:var(--d1);border-color:transparent}
+.chip.ok{background:var(--d0-bg);color:var(--d0);border-color:transparent}
+.chip.add{background:var(--d3-bg);color:var(--d3);border-color:transparent}
+.card .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.card .row label{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.card select{font-family:var(--mono);font-size:12px;padding:3px 6px;border-radius:2px;border:1px solid var(--line2);background:var(--panel)}
+.bigbar{height:6px;background:var(--panel2);border:1px solid var(--line);overflow:hidden;flex:1}
+.bigbar i{display:block;height:100%;background:repeating-linear-gradient(90deg,var(--accent-fill) 0 6px,transparent 6px 8px)}
+
+/* ── read view ── */
+.read{display:grid;grid-template-columns:1fr 240px;flex:1;min-height:0}
+.read-main{overflow:auto;position:relative}
+.toc{overflow:auto;border-left:1px solid var(--line);background:var(--panel);padding:12px 10px;font-family:var(--mono);font-size:11.5px}
+.toc a{display:block;padding:3px 6px;border-left:2px solid transparent;color:var(--ink2);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toc a:hover{background:var(--panel2);border-left-color:var(--accent-fill);color:var(--ink)}
+.toc a.h3{padding-left:18px;color:var(--muted)}
+.toc a.h3::before{content:"└ ";color:var(--faint)}
+.toc .tt{font-weight:600;color:var(--faint);font-size:11px;margin:0 6px 8px}
+.toc .tt::before{content:"# "}
+.md{max-width:980px;margin:0 auto;padding:28px 36px 120px;background:var(--panel);border-left:1px solid var(--line);border-right:1px solid var(--line);min-height:100%}
+.md h1,.md h2,.md h3,.md h4{font-family:var(--mono);letter-spacing:-.3px;line-height:1.3}
+.md h1{font-size:24px;margin:.2em 0 .6em;font-weight:700}
+.md h2{font-size:18px;margin:1.8em 0 .55em;padding-top:.8em;border-top:1px dashed var(--line2);font-weight:600}
+.md h2::before{content:"## ";color:var(--accent);font-weight:500}
+.md h3{font-size:15px;margin:1.4em 0 .4em;font-weight:600}
+.md h3::before{content:"### ";color:var(--faint);font-weight:500}
+.md h4{font-size:13.5px;margin:1.1em 0 .3em;font-weight:600;color:var(--ink2)}
+.md p{margin:.6em 0}
+.md ul,.md ol{margin:.4em 0;padding-left:1.5em}
+.md li{margin:.18em 0}
+.md ul>li::marker{content:"– ";color:var(--accent)}
+.md ol>li::marker{font-family:var(--mono);color:var(--accent)}
+.md strong{font-weight:650}
+.md blockquote{margin:.9em 0;padding:.5em 1em;border-left:2px solid var(--accent-fill);background:var(--panel2);border-radius:0;color:var(--ink2)}
+.md code{background:var(--code);border:1px solid var(--line);padding:0 4px;border-radius:2px;font-size:12px}
+.md pre{position:relative;background:var(--code);border:1px solid var(--line);padding:14px 14px 12px;border-radius:3px;overflow:auto;font-size:12px;line-height:1.5}
+.md pre::before{content:"";position:absolute;top:8px;right:10px;width:30px;height:7px;background:radial-gradient(circle at 3.5px 3.5px,var(--line2) 3px,transparent 3.5px) 0 0/11px 7px repeat-x;opacity:.9}
+.md pre code{background:none;border:0;padding:0}
+.md hr{border:0;border-top:1px dashed var(--line2);margin:1.6em 0}
+.table-wrap{overflow:auto;margin:.9em 0;border:1px solid var(--line);border-radius:3px}
+.md table{border-collapse:collapse;width:100%;font-size:12.5px}
+.md th,.md td{border-bottom:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+.md th{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.4px;background:var(--panel2);font-weight:600;color:var(--ink2);position:sticky;top:0}
+.md tbody tr:hover td{background:color-mix(in srgb,var(--panel2) 60%,transparent)}
+.md tr:last-child td{border-bottom:0}
+mark.ph{font-family:var(--mono);font-size:.92em;background:var(--d2-bg);color:var(--d2);border-radius:2px;padding:0 3px}
+mark.ph.ok{background:var(--d0-bg);color:var(--d0)}
+mark.tbd{font-family:var(--mono);font-size:.9em;background:var(--d1-bg);color:var(--d1);border-radius:2px;padding:0 4px;font-weight:700}
+mark.hit{background:var(--mark);color:inherit}
+.mermaid-wrap{margin:1em 0;padding:12px;border:1px solid var(--line);border-radius:3px;background:var(--bg);overflow:auto;
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:16px 16px}
+.mermaid-wrap pre.mermaid{background:none;border:0;margin:0;text-align:center}
+.mermaid-wrap pre.mermaid::before{display:none}
+.mermaid-wrap pre.mermaid.failed{text-align:left;white-space:pre}
+.block{position:relative;border-radius:2px}
+.block.dec-d0{box-shadow:-4px 0 0 var(--d0)}
+.block.dec-d1{box-shadow:-4px 0 0 var(--d1)}
+.block.dec-d2{box-shadow:-4px 0 0 var(--d2)}
+tr.block.dec-d0 td:first-child{box-shadow:inset 4px 0 0 var(--d0)}
+tr.block.dec-d1 td:first-child{box-shadow:inset 4px 0 0 var(--d1)}
+tr.block.dec-d2 td:first-child{box-shadow:inset 4px 0 0 var(--d2)}
+.block.search-hit{background:var(--mark)}
+.block.flash{animation:flash 1.6s ease-out}
+@keyframes flash{0%{background:var(--accent-soft);box-shadow:-4px 0 0 var(--accent-fill)}100%{background:transparent}}
+.hover-btn{position:absolute;z-index:5;font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:2px;border:1px solid var(--accent-fill);background:var(--accent-fill);color:var(--accent-ink);font-weight:700;box-shadow:0 0 10px var(--glow)}
+.searchbox{display:flex;gap:6px;align-items:center}
+.searchbox .inp{width:230px}
+
+/* ── review view ── */
+.review{display:grid;grid-template-columns:320px 1fr;flex:1;min-height:0}
+.items{overflow:auto;border-right:1px solid var(--line);background:var(--panel);padding:6px 6px 30px;font-family:var(--mono)}
+.sec{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:600;color:var(--faint);letter-spacing:.2px;padding:12px 8px 4px}
+.sec span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec span::before{content:"## ";color:var(--accent)}
+.sec button{font-family:var(--mono);font-size:10px;border:1px solid var(--line2);background:transparent;border-radius:2px;padding:1px 6px;color:var(--muted)}
+.sec button:hover{border-color:var(--accent);color:var(--accent)}
+.it{display:flex;gap:7px;align-items:flex-start;padding:5px 8px;border-radius:2px;border-left:2px solid transparent;font-family:var(--sans);font-size:12.5px;cursor:pointer;color:var(--ink2)}
+.it:hover{background:var(--panel2)}
+.it.on{background:var(--accent-soft);border-left-color:var(--accent-fill);color:var(--ink)}
+.it .dot{width:8px;height:8px;border-radius:0;border:1.5px solid var(--faint);flex:none;margin-top:6px}
+.it.d0 .dot{background:var(--d0);border-color:var(--d0)}
+.it.d1 .dot{background:var(--d1);border-color:var(--d1)}
+.it.d2 .dot{background:var(--d2);border-color:var(--d2)}
+.it .id{font-family:var(--mono);font-size:10.5px;color:var(--accent);margin-right:4px}
+.it .lbl{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.it .ph{font-family:var(--mono);font-size:10px;color:var(--d2)}
+.stage{overflow:auto;padding:24px 28px 60px}
+.itemcard{position:relative;max-width:900px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:3px}
+.itemcard::before{content:"";position:absolute;left:-1px;top:-1px;width:16px;height:16px;border-left:2px solid var(--accent-fill);border-top:2px solid var(--accent-fill)}
+.itemcard::after{content:"";position:absolute;right:-1px;bottom:-1px;width:16px;height:16px;border-right:2px solid var(--accent-fill);border-bottom:2px solid var(--accent-fill)}
+.ic-head{padding:16px 18px 10px;display:flex;gap:12px;align-items:flex-start}
+.ic-badge{font-family:var(--mono);font-size:11px;font-weight:700;background:var(--accent-fill);color:var(--accent-ink);padding:3px 8px;border-radius:2px;white-space:nowrap}
+.ic-sec{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.ic-sec:not(:empty)::before{content:"§ ";color:var(--accent)}
+.ic-title{font-weight:650;font-size:16px;margin-top:3px;letter-spacing:-.2px}
+.ic-body{padding:4px 18px 6px}
+.ic-body.md{padding:4px 18px 6px;max-width:none;background:none;border:0;min-height:0}
+.kv{display:grid;grid-template-columns:minmax(110px,180px) 1fr;border:1px solid var(--line);border-radius:3px;overflow:hidden;margin:6px 0 10px}
+.kv>div{padding:7px 10px;border-bottom:1px solid var(--line)}
+.kv .k{font-family:var(--mono);background:var(--panel2);font-weight:600;font-size:11px;color:var(--ink2)}
+.kv>div:nth-last-child(-n+2){border-bottom:0}
+.ic-meta{padding:2px 18px 12px}
+.fill{margin:0 18px 12px;padding:10px 12px;border:1px dashed var(--d2);border-radius:3px;background:var(--d2-bg)}
+.fill .fr{display:grid;grid-template-columns:minmax(140px,240px) 1fr;gap:8px;align-items:center;margin:5px 0}
+.fill label{font-family:var(--mono);font-size:11.5px}
+.decide{display:flex;gap:8px;padding:12px 18px;border-top:1px dashed var(--line2);flex-wrap:wrap}
+.dbtn{font-family:var(--mono);font-size:12.5px;border:1px solid var(--line2);background:var(--panel);border-radius:3px;padding:8px 14px;font-weight:600;transition:all .12s}
+.dbtn.d0:hover,.dbtn.d0.sel{border-color:var(--d0);color:var(--d0);background:var(--d0-bg)}
+.dbtn.d1:hover,.dbtn.d1.sel{border-color:var(--d1);color:var(--d1);background:var(--d1-bg)}
+.dbtn.d2:hover,.dbtn.d2.sel{border-color:var(--d2);color:var(--d2);background:var(--d2-bg)}
+.dbtn.sel{box-shadow:inset 0 0 0 1px currentColor}
+.notes{padding:0 18px 14px}
+.notes label{display:block;font-family:var(--mono);font-size:11px;font-weight:600;color:var(--muted);margin:8px 0 4px}
+.notes label::before{content:"// "}
+textarea.inp{width:100%;resize:vertical;font-family:var(--mono);font-size:12.5px;line-height:1.5}
+.navrow{display:flex;align-items:center;gap:10px;padding:12px 18px;border-top:1px solid var(--line);background:var(--panel2);border-radius:0 0 3px 3px}
+.navrow .ctr{flex:1;text-align:center;color:var(--muted);font-family:var(--mono);font-size:11.5px}
+.kbd{font-family:var(--mono);font-size:10.5px;border:1px solid var(--line2);border-bottom-width:2px;border-radius:2px;padding:0 5px;background:var(--panel);color:var(--ink)}
+.hint{max-width:900px;margin:12px auto 0;color:var(--faint);font-family:var(--mono);font-size:11px;text-align:center}
+.empty{padding:40px;color:var(--muted);text-align:center;font-family:var(--mono);font-size:12.5px}
+.empty::before{content:"∅  ";color:var(--accent)}
+
+/* ── export ── */
+.export{padding:24px 28px;max-width:1100px}
+.out{border:1px solid var(--line);border-radius:3px;background:var(--panel);margin:12px 0;overflow:hidden}
+.out-h{display:flex;gap:8px;align-items:center;padding:8px 12px;background:var(--panel2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.out-h .nm{font-family:var(--mono);font-size:12px;font-weight:600;flex:1;word-break:break-all}
+.out-h .nm::before{content:"▸ ";color:var(--accent)}
+.out pre{margin:0;padding:12px 14px;max-height:340px;overflow:auto;font-size:12px;background:var(--code);white-space:pre-wrap;word-break:break-word}
+.md p.meta{color:var(--muted);font-family:var(--mono);font-size:12px}
+.status{font-family:var(--mono);font-size:11.5px;color:var(--d0)}
+.status::before{content:"✓ "}
+
+/* ── modal + toast ── */
+.overlay{position:fixed;inset:0;background:rgba(14,13,13,.5);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal{position:relative;background:var(--panel);border:1px solid var(--line2);border-radius:3px;width:min(640px,94vw);max-height:90vh;overflow:auto;box-shadow:0 20px 60px -20px rgba(0,0,0,.5),0 0 0 1px var(--line)}
+.modal h3{margin:0;padding:12px 18px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:13.5px;font-weight:600;background:var(--panel2)}
+.modal .body{padding:14px 18px;display:flex;flex-direction:column;gap:8px}
+.modal label{font-family:var(--mono);font-size:11px;font-weight:600;color:var(--muted)}
+.added{border-top:1px solid var(--line);padding:10px 18px}
+.added .a{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.added .a div{flex:1}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-family:var(--mono);font-size:12px;padding:8px 14px;border-radius:2px;border-left:3px solid var(--amber);z-index:60;box-shadow:0 8px 30px -10px rgba(0,0,0,.5)}
+.toast::before{content:"> ";color:var(--amber)}
+
+@media (max-width:900px){.layout{grid-template-columns:1fr}.nav{display:none}.read{grid-template-columns:1fr}.toc{display:none}.review{grid-template-columns:1fr}.items{display:none}.md{border:0}.brand small,.src{display:none}}
+@media (prefers-reduced-motion:reduce){.cursor,.home h2,.home h2::after{animation:none}.block.flash{animation:none}}
+@media print{body::after{display:none}body{background:none}}
+/* light mode: plain white, no texture */
+:root:not([data-theme="dark"]) .howto::before,:root:not([data-theme="dark"]) .out-h,:root:not([data-theme="dark"]) .modal h3,:root:not([data-theme="dark"]) .navrow{background:var(--panel)}
+:root:not([data-theme="dark"]) .md{border-color:transparent}
+:root:not([data-theme="dark"]) .chip:not(.warn):not(.bad):not(.ok):not(.add){background:var(--panel)}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 36 43" aria-hidden="true"><path fill="#F7AF14" d="M0 27.9713C0 24.1848 0 20.3924 0 16.6059C0.0117229 12.667 1.35986 9.22049 3.92131 6.24873C6.8579 2.84909 10.5917 0.826886 15.0053 0.217294C21.406 -0.667786 26.9744 1.13754 31.4467 5.87946C33.8675 8.44678 35.2801 11.5416 35.6142 15.0761C36.0655 19.7711 34.6588 23.8683 31.5288 27.3617C28.4867 30.7613 24.6298 32.6312 20.1282 33.2056C19.249 33.3169 18.3698 33.3873 17.4847 33.3521C17.1448 33.3404 17.0393 33.4693 17.0217 33.8093C16.8517 38.012 13.4931 41.6519 9.3373 42.1736C8.93872 42.2264 8.54014 42.2498 8.14156 42.2498C6.14867 42.2498 4.16163 42.2498 2.16874 42.2498C0.902664 42.2498 0.00586146 41.3471 0.00586146 40.0811C0.00586146 36.0425 0.00586146 32.0098 0.00586146 27.9713H0ZM10.1931 31.2654C9.85897 30.9782 9.58934 30.7672 9.3373 30.5386C7.06892 28.4871 5.73837 25.8788 4.9119 22.9832C4.654 22.0747 4.54849 21.1427 4.654 20.1931C4.79467 18.9153 5.46874 18.1768 6.61172 18.124C7.12167 18.1006 7.63162 18.2002 8.11812 18.3702C12.0863 19.777 14.8178 22.4557 16.3124 26.3828C16.8107 27.6958 17.133 29.0498 16.9689 30.4741C16.9337 30.7672 17.1389 30.7731 17.344 30.7789C18.2819 30.7965 19.2197 30.7672 20.1517 30.6207C24.1668 29.9876 27.4844 28.1354 29.9638 24.8999C32.3083 21.8402 33.1934 18.3702 32.6073 14.5544C32.1384 11.5123 30.7433 8.93914 28.5218 6.81143C25.0694 3.51143 20.9195 2.19261 16.2187 2.61463C13.0535 2.89598 10.2224 4.09172 7.8016 6.1784C4.65986 8.88639 2.91901 12.3153 2.87211 16.4711C2.79591 22.9129 2.84867 29.3546 2.85453 35.7963C2.85453 35.9077 2.79591 36.0425 2.94245 36.1363C4.76536 33.6745 7.17442 32.086 10.1989 31.2478L10.1931 31.2654ZM7.12753 21.8168C7.15684 22.0219 7.15684 22.2329 7.21545 22.4322C7.98917 25.193 9.41936 27.5434 11.6877 29.337C12.2504 29.7825 12.8483 30.1869 13.5869 30.3042C14.1378 30.3921 14.4602 30.1635 14.5716 29.6184C14.6536 29.1963 14.5716 28.7919 14.4661 28.3875C13.8506 26.0194 12.5435 24.0969 10.7147 22.5026C9.98206 21.8637 9.20835 21.2775 8.27638 20.961C7.45577 20.6855 7.13925 20.9434 7.12753 21.8109V21.8168ZM5.67389 39.7352C5.70906 39.7352 5.7794 39.7352 5.84387 39.7235C8.38774 39.3894 10.6737 38.4457 12.6256 36.7752C13.3172 36.1832 13.962 35.5267 14.3195 34.6592C14.6419 33.8855 14.3371 33.4224 13.4989 33.3697C12.5494 33.3111 11.6233 33.44 10.7206 33.7214C8.18845 34.5068 6.19556 36.0015 4.81226 38.264C4.23197 39.2136 4.53677 39.7294 5.67389 39.7352Z"/><path fill="#F7AF14" d="M16.752 24.6656C16.875 22.2565 17.766 20.1581 19.372 18.3704C20.5853 17.0281 21.9804 15.9027 23.6333 15.1231C24.4129 14.7539 25.2218 14.496 26.1068 14.5135C27.2557 14.537 27.9356 15.0645 28.2287 16.1782C28.4983 17.204 28.428 18.2356 28.2287 19.2613C27.5077 22.9247 25.5441 25.6679 22.1797 27.3384C21.1949 27.8308 20.1516 28.1414 19.0203 27.989C18.0532 27.8542 17.4084 27.3091 17.0509 26.4182C16.8223 25.8613 16.7402 25.2752 16.7578 24.6656H16.752ZM26.0599 18.1301C26.0599 17.204 25.6848 16.9226 24.8232 17.1805C24.5594 17.2626 24.3074 17.3681 24.0671 17.5087C22.8948 18.1945 21.9335 19.1265 21.0601 20.1523C20.2747 21.0784 19.6827 22.1217 19.3369 23.294C19.1845 23.8098 19.0438 24.3373 19.1669 24.8825C19.2958 25.451 19.6534 25.6913 20.2278 25.5976C20.7026 25.5214 21.1305 25.3338 21.529 25.0817C23.7974 23.6516 25.2511 21.6235 25.9369 19.0386C26.0189 18.7338 26.0834 18.4173 26.0658 18.1301H26.0599Z"/></svg>
+    <span class="path">~/pricepally/<b>logistics</b></span><span class="prompt">$</span><span class="cursor" aria-hidden="true"></span>
+    <small>proposal-reviewer</small>
+  </div>
+  <div class="spacer"></div>
+  <span class="src" id="src-info"></span>
+  <a class="btn vision" href="vision/index.html" target="_blank" rel="noopener" title="Open the vision demo site in a new tab">See the vision <svg class="ext" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a>
+  <button class="btn" id="reload-btn" title="Read the files again">↻ reload</button>
+  <input class="inp" id="reviewer" placeholder="your-name" style="width:150px" title="Recorded in exported reviews (remembered in this browser)">
+  <button class="btn primary" id="export-btn">export reviews</button>
+  <button class="btn" id="theme-btn" title="Light / dark">◐</button>
+</header>
+<div class="layout">
+  <nav class="nav" id="nav"></nav>
+  <main class="main" id="main"></main>
+</div>
+
+<script src="docs-bundle.js"></script>
+
+<script id="core">
+// ════════════════════════════════════════════════════════════════════
+// CORE: pure functions (no DOM). Parsing, review model, markdown rendering
+// and review export. Kept separate so it can be tested outside a browser.
+// ════════════════════════════════════════════════════════════════════
+
+const DEC = (a, b, c) => [
+  { key: 'd0', name: a[0], label: a[1] },
+  { key: 'd1', name: b[0], label: b[1], note: b[2] },
+  { key: 'd2', name: c[0], label: c[1], note: c[2], extra: c[3] }
+];
+const DOC_TYPES = {
+  proposal:  { label: 'Full proposal', icon: '📘', decisions: DEC(['Agree', '✓ Agree'], ['Challenge', '⚠ Challenge', 'What is wrong or missing'], ['Change', '✎ Change', 'Proposed change', 'Additional notes']) },
+  business:  { label: 'Business case', icon: '💼', decisions: DEC(['Agree', '✓ Agree'], ['Challenge', '⚠ Challenge', 'What is wrong or missing'], ['Change', '✎ Change', 'Proposed change', 'Additional notes']) },
+  product:   { label: 'Product spec', icon: '🧩', decisions: DEC(['Approve', '✓ Approve'], ['Flag', '⚠ Flag', 'Issue'], ['Modify', '✎ Modify', 'Change to make', 'Additional notes']) },
+  technical: { label: 'Technical spec', icon: '⚙️', decisions: DEC(['Approve', '✓ Approve'], ['Flag risk', '⚠ Flag risk', 'Risk description'], ['Modify', '✎ Modify', 'Suggested change']) },
+  features:  { label: 'Features', icon: '🧩', decisions: DEC(['Approve', '✓ Approve'], ['Defer', '↓ Defer', 'Reason for deferral'], ['Modify', '✎ Modify', 'Change to make', 'Additional notes']) },
+  prd:       { label: 'Product requirements', icon: '📋', decisions: DEC(['Accept', '✓ Accept'], ['Reject', '✕ Reject', 'Reason for rejection'], ['Modify', '✎ Modify', 'Revised requirement', 'Additional notes']) },
+  roadmap:   { label: 'Roadmap', icon: '🗺️', decisions: DEC(['Approve', '✓ Approve'], ['Defer', '↓ Defer', 'Reason for deferral'], ['Rescope', '↔ Rescope', 'Rescoped description', 'New milestone / priority']) },
+  general:   { label: 'Document', icon: '📄', decisions: DEC(['Accept', '✓ Accept'], ['Flag', '⚠ Flag', 'Issue'], ['Modify', '✎ Modify', 'Notes / changes']) },
+  review:    { label: 'Saved review', icon: '📝', decisions: [] }
+};
+const VERDICTS = ['Approved', 'Approved with changes', 'Changes requested', 'Rejected'];
+const KIND_LABELS = { row: 'ROW', list: 'ITEM', check: 'CHECK', text: 'TEXT', heading: 'HEADING', meta: 'HEADER' };
+
+// Display order and groups.
+const DOC_ORDER = ['pricepally-logistics-proposal.md', 'business.md', 'product.md', 'technical.md',
+  'docs/features.md', 'docs/prd.md', 'docs/technical.md', 'docs/roadmap.md'];
+const GROUPS = [
+  { key: 'proposal', label: 'Proposal' },
+  { key: 'breakdown', label: 'Proposal breakdown' },
+  { key: 'docs', label: 'Project docs (docs/)' },
+  { key: 'reviews', label: 'Saved reviews (docs/reviews/)' }
+];
+// Files tried when the page is served over http(s) without a bundle.
+const KNOWN_FILES = ['pricepally-logistics-proposal.md', 'BUSINESS.md', 'PRODUCT.md', 'TECHNICAL.md',
+  'docs/FEATURES.md', 'docs/PRD.md', 'docs/TECHNICAL.md', 'docs/ROADMAP.md'];
+// GitHub repository that receives reviews as pull requests. On GitHub Pages
+// (https://<owner>.github.io/<repo>/) it is read from the address; otherwise the default below.
+const REPO = (() => {
+  const d = { owner: 'Pricepally', name: 'pricepally-logistics-proposal', branch: 'main' };
+  if (typeof location === 'undefined') return d;
+  const m = /^([a-z0-9-]+)\.github\.io$/i.exec(location.hostname);
+  const seg = location.pathname.split('/').filter(Boolean)[0];
+  return m && seg && !/\.html?$/i.test(seg) ? Object.assign({}, d, { owner: m[1], name: seg }) : d;
+})();
+// GitHub's "new file" page, prefilled. For people without write access GitHub forks the
+// repository and turns the commit into a pull request. Long reviews don't fit in a URL,
+// so they are copied to the clipboard and pasted instead.
+function reviewPrUrl(fileName, md) {
+  const base = 'https://github.com/' + REPO.owner + '/' + REPO.name + '/new/' + REPO.branch + '/docs/reviews?filename=' + encodeURIComponent(fileName);
+  const withValue = base + '&value=' + encodeURIComponent(md);
+  return withValue.length <= 7500 ? { url: withValue, prefilled: true } : { url: base, prefilled: false };
+}
+
+function groupOf(path) {
+  if (/^docs\/reviews\//i.test(path)) return 'reviews';
+  if (/^docs\//i.test(path)) return 'docs';
+  if (/proposal/i.test(path)) return 'proposal';
+  return 'breakdown';
+}
+function typeOf(path) {
+  if (/^docs\/reviews\//i.test(path)) return 'review';
+  const base = path.split('/').pop().toLowerCase();
+  if (base.includes('proposal')) return 'proposal';
+  return { 'business.md': 'business', 'product.md': 'product', 'technical.md': 'technical', 'features.md': 'features',
+    'prd.md': 'prd', 'roadmap.md': 'roadmap' }[base] || 'general';
+}
+function sortKey(path) {
+  const i = DOC_ORDER.indexOf(path.toLowerCase());
+  return String(i === -1 ? 50 : i).padStart(3, '0') + ':' + path.toLowerCase();
+}
+
+// ── small helpers ─────────────────────────────────────────────
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function hash(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+function truncate(s, n) { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+function splitCells(line) {
+  return line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'));
+}
+function isTableSeparator(line) { return /^\s*\|?[\s:|-]+\|?\s*$/.test(line) && line.includes('-') && line.includes('|'); }
+function leadWs(s) { return (/^\s*/.exec(s)[0]).replace(/\t/g, '    ').length; }
+function dedent(lines) {
+  const ind = Math.min(...lines.filter(l => l.trim()).map(leadWs), 99);
+  return lines.map(l => l.replace(/\t/g, '    ').slice(Math.min(ind, leadWs(l))));
+}
+function stripMd(s) { return String(s).replace(/`([^`]*)`/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1'); }
+
+// Placeholders: {{ text }} (a preceding "$" marks a template expression, not a placeholder).
+const PH_RE = /(^|[^$])(\{\{[^{}\n]*\}\})/g;
+function findPlaceholders(text) { const out = []; for (const m of String(text).matchAll(PH_RE)) out.push(m[2]); return out; }
+function countTbd(text) { return (String(text).match(/\bTBD\b/g) || []).length; }
+function isShortPlaceholder(token) { return token.slice(2, -2).trim().length <= 40; }
+
+// IDs such as FR-001, OBJ-01, ADR-003, CFG-12, TM-04, M1.
+const ID_RE = /^(?:\*\*|`)?([A-Z][A-Z0-9]{0,9}-\d{1,5}[a-z]?|M\d{1,2})(?![\w-])/;
+const BOILERPLATE = /^(How this file works|Approval|Revision history)$/i;
+const OPEN_SECTION = /open (questions|decisions)|decisions requested/i;
+
+// ── parsing: a document → reviewable items ────────────────────
+// Items: table rows, top-level list items (with nested content), paragraphs (code blocks
+// included), document header lines and headings with placeholders. Review directives:
+//   <!-- review:focus ID, ID, "quoted text" -->   look at these first
+//   <!-- review:ignore-columns Status -->        columns that don't count as a change
+//   <!-- review:skip -->                         this section is boilerplate
+function parseDoc(text) {
+  const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+  const items = [], sections = [], meta = {};
+  const focus = { ids: new Set(), quotes: [] }, ignoreCols = new Set(), skip = new Set();
+  let h1 = '', h2 = '', h3 = '', para = null, inFence = false, generated = '';
+  const section = () => [h2, h3].filter(Boolean).join(' › ') || (h1 ? 'Introduction' : '');
+  const push = it => { it.section = section(); it.h2 = h2; items.push(it); };
+  const flush = () => {
+    if (!para) return;
+    const c = para.lines.join('\n').trim();
+    if (c) push({ kind: 'text', content: c, start: para.start, end: para.end });
+    para = null;
+  };
+  const addPara = (l, i) => { if (!para) para = { lines: [], start: i, end: i }; para.lines.push(l); para.end = i; };
+
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const gm = /^\s*<!--\s*([\w-]+):(start|end)\s*-->\s*$/.exec(l);
+    if (gm) { flush(); generated = gm[2] === 'start' ? gm[1] : ''; continue; }
+    if (generated) continue;
+    if (/^\s*(```|~~~)/.test(l)) { addPara(l, i); inFence = !inFence; continue; }
+    if (inFence) { addPara(l, i); continue; }
+    const hm = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(l);
+    if (hm) {
+      flush();
+      const lvl = hm[1].length, t = hm[2].trim();
+      if (lvl === 1) { h1 = t; h2 = ''; h3 = ''; }
+      else if (lvl === 2) { h2 = t; h3 = ''; sections.push(t); }
+      else if (lvl === 3) { h3 = t; sections.push(h2 ? h2 + ' › ' + t : t); }
+      if (findPlaceholders(t).length) push({ kind: 'heading', content: t, start: i, end: i });
+      continue;
+    }
+    if (!l.trim()) { flush(); continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { flush(); continue; }   // horizontal rule: not reviewable
+    // Document header: "Status: … | Owner: …", "References: …", and any "Key: value" line right after them (e.g. "Sponsor: …").
+    const prevMeta = items.length && items[items.length - 1].kind === 'meta' && items[items.length - 1].end === i - 1;
+    if (!h2 && (/^(Status|References)\s*:/i.test(l) || (prevMeta && /^\s*[A-Z][\w ()/]{1,30}:\s/.test(l)))) {
+      flush();
+      l.split('|').forEach(part => { const m = /^\s*([A-Za-z ]+?)\s*:\s*(.*)$/.exec(part); if (m) meta[m[1].toLowerCase()] = m[2].trim(); });
+      items.push({ kind: 'meta', section: 'Document header', content: l.trim(), start: i, end: i });
+      continue;
+    }
+    const rd = /^\s*<!--\s*review:([\w-]+)\s*([\s\S]*?)\s*-->\s*$/.exec(l);
+    if (rd) {
+      flush();
+      if (rd[1] === 'focus') rd[2].replace(/"([^"]+)"/g, (m, q) => { focus.quotes.push(q); return ''; }).split(/[\s,]+/).filter(Boolean).forEach(x => focus.ids.add(x));
+      else if (rd[1] === 'ignore-columns') rd[2].split(',').map(s => s.trim().toLowerCase()).filter(Boolean).forEach(c => ignoreCols.add(c));
+      else if (rd[1] === 'skip') skip.add(section());
+      continue;
+    }
+    if (/^\s*<!--/.test(l)) { flush(); while (i < lines.length && !/-->/.test(lines[i])) i++; continue; }
+    if (/^\s*\|/.test(l)) {
+      flush();
+      if (isTableSeparator(lines[i + 1] || '')) {
+        const headers = splitCells(l);
+        i++;
+        while (i + 1 < lines.length && /^\s*\|/.test(lines[i + 1])) {
+          i++;
+          push({ kind: 'row', content: lines[i].trim(), cells: splitCells(lines[i]), headers, start: i, end: i });
+        }
+      } else if (!isTableSeparator(l)) push({ kind: 'row', content: l.trim(), cells: splitCells(l), headers: [], start: i, end: i });
+      continue;
+    }
+    const bm = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(l);
+    if (bm && bm[1].length <= 1) {
+      flush();
+      let j = i + 1;
+      while (j < lines.length) {
+        const s = lines[j];
+        if (!s.trim()) {
+          let k = j; while (k < lines.length && !lines[k].trim()) k++;
+          if (k < lines.length && /^\s{2,}\S/.test(lines[k])) { j = k; continue; }
+          break;
+        }
+        if (/^\s{2,}\S/.test(s)) { j++; continue; }
+        break;
+      }
+      const content = lines.slice(i, j).join('\n').replace(/\s+$/, '');
+      const cm = /^\[([ xX])\]\s*(.*)$/.exec(bm[3]);
+      push({ kind: cm ? 'check' : 'list', content, start: i, end: j - 1, checked: cm ? cm[1] !== ' ' : undefined, lead: cm ? cm[2] : bm[3] });
+      i = j - 1;
+      continue;
+    }
+    addPara(l, i);
+  }
+  flush();
+
+  const seen = {};
+  for (const it of items) {
+    let id = '', title = '';
+    if (it.kind === 'row') {
+      const m = ID_RE.exec(it.cells[0] || '');
+      id = m ? m[1] : '';
+      title = (id ? it.cells.slice(1) : it.cells).find(c => c) || it.cells[0] || '(empty row)';
+    } else if (it.kind === 'list' || it.kind === 'check') {
+      const lead = it.lead.trim(), m = ID_RE.exec(lead);
+      id = m ? m[1] : '';
+      title = id ? lead.slice(m[0].length).replace(/^\s*(\*\*|`)?\s*(\([^)]*\))?\s*[:—–-]?\s*(\*\*|`)?\s*/, '') : lead;
+      if (!title) title = lead;
+      delete it.lead;
+    } else {
+      title = it.content.split('\n').find(x => x.trim() && !/^\s*(```|~~~)/.test(x)) || it.content;
+    }
+    it.id = id;
+    it.title = truncate(stripMd(title.replace(/^[-*+]\s+/, '')), 100);
+    it.line = it.start + 1;
+    it.hash = hash(it.content);
+    it.phs = [];
+    if (it.kind === 'row') it.cells.forEach((c, k) => findPlaceholders(c).forEach(t => it.phs.push({ token: t, col: it.headers[k] || 'Column ' + (k + 1) })));
+    else findPlaceholders(it.content).forEach(t => it.phs.push({ token: t, col: '' }));
+    it.tbd = countTbd(it.content);
+    it.rhash = it.kind === 'row' && ignoreCols.size && it.headers.some(h => ignoreCols.has(h.toLowerCase()))
+      ? hash(it.cells.filter((c, k) => !ignoreCols.has(String(it.headers[k] || '').toLowerCase())).join('|'))
+      : it.hash;
+    it.focus = (!!id && focus.ids.has(id)) || focus.quotes.some(q => it.content.includes(q));
+    const inSkipped = skip.has(it.section) || skip.has(it.h2) || BOILERPLATE.test(it.h2 || '');
+    it.boiler = !it.focus && !it.phs.length && !it.tbd && (it.kind === 'meta' || inSkipped || (it.kind === 'text' && !it.h2));
+    delete it.h2;
+    let key = id || it.kind + '|' + it.section + '|' + it.rhash;
+    if (seen[key]) { seen[key]++; key += '~' + seen[key]; } else seen[key] = 1;
+    it.key = key;
+  }
+  return { items, sections: [...new Set(sections)], meta, h1 };
+}
+
+// ── review only what changed ──────────────────────────────────
+// Every exported review ends with a baseline (accepted item key → hash). Review files saved
+// in docs/reviews/ are read on load; items unchanged since an accepted review are carried.
+const BASELINE_RE = /<!--\s*review-baseline\s+(\{[\s\S]*?\})\s*-->/;
+function parseBaseline(md) {
+  md = String(md);
+  const doc = (/^- Document: `([^`]+)`/m.exec(md) || [])[1];
+  const m = BASELINE_RE.exec(md);
+  if (!doc || !m) return null;
+  try { return { path: doc, items: JSON.parse(m[1]) }; } catch (e) { return null; }
+}
+function mergeBaselines(texts) {
+  const out = {};
+  for (const t of texts) {
+    const b = parseBaseline(t); if (!b) continue;
+    const m = out[b.path] || (out[b.path] = {});
+    for (const [k, h] of Object.entries(b.items)) (m[k] || (m[k] = new Set())).add(h);
+  }
+  return out;
+}
+function partitionItems(items, baseline, showAll) {
+  const out = { review: [], carried: [], boiler: [] };
+  for (const it of items) {
+    if (showAll || it.focus || it.phs.length) out.review.push(it);
+    else if (it.boiler) out.boiler.push(it);
+    else if (baseline && baseline[it.key] && baseline[it.key].has(it.rhash)) out.carried.push(it);
+    else out.review.push(it);
+  }
+  return out;
+}
+
+// Placeholder states for an item: each occurrence with its fill-in value (if any).
+function placeholderStates(item, fills) {
+  const values = (fills && fills.values) || {};
+  return item.phs.map((p, i) => ({ token: p.token, col: p.col, i, value: (values[i] || '').trim() }));
+}
+
+// Items to look at first: agent focus, open placeholders, TBDs, open questions/decisions
+// (OD-, DEC- not marked Decided), proposed ADRs, and rows in "Open questions" sections.
+function needsDecision(item, fills) {
+  if (item.focus) return true;
+  if (placeholderStates(item, fills).some(s => !s.value)) return true;
+  if (item.tbd) return true;
+  if (/^(OD|DEC)-/.test(item.id || '') && !/\bDecided\b/i.test(item.content)) return true;
+  if (/^ADR-/.test(item.id || '') && /\bProposed\b/i.test(item.content)) return true;
+  if (OPEN_SECTION.test(item.section || '') && item.kind !== 'text') return true;
+  return false;
+}
+function orderItems(items, mode, fillsOf) {
+  const byLine = items.slice().sort((a, b) => a.line - b.line);
+  if (mode !== 'decisions') return { items: byLine, decisionCount: 0 };
+  const first = byLine.filter(it => needsDecision(it, fillsOf(it)));
+  return { items: first.concat(byLine.filter(it => !first.includes(it))), decisionCount: first.length };
+}
+function acceptRemaining(items, decisions, section) {
+  let n = 0;
+  for (const it of items) {
+    if (decisions[it.key] || (section !== undefined && it.section !== section)) continue;
+    decisions[it.key] = { d: 'd0', note: '', extra: '', hash: it.hash, bulk: true };
+    n++;
+  }
+  return n;
+}
+function emptyState() { return { decisions: {}, added: [], verdict: '', fills: {}, asDrafted: false }; }
+function hasReviewContent(state) {
+  return !!(state && (Object.keys(state.decisions || {}).length || (state.added || []).length || state.verdict ||
+    Object.values(state.fills || {}).some(f => Object.values(f.values || {}).some(v => String(v).trim()))));
+}
+
+// ── review export (applied by an agent or a person) ───────────
+function localDate(d) { return (d || new Date()).toLocaleDateString('en-CA'); }
+function reviewFileName(path, date) { return date + '-' + path.replace(/\.(md|markdown)$/i, '').replace(/[\/\\]+/g, '-') + '.md'; }
+function fenceBlock(s) {
+  const runs = s.match(/`{3,}/g);
+  const f = '`'.repeat(runs ? Math.max(...runs.map(r => r.length)) + 1 : 3);
+  return f + '\n' + s + '\n' + f;
+}
+function buildReviewMarkdown(doc, state, opts) {
+  const tc = DOC_TYPES[doc.type] || DOC_TYPES.general;
+  const items = doc.items.slice().sort((a, b) => a.line - b.line);
+  const decOf = k => tc.decisions.find(d => d.key === k) || { name: k };
+  const decisions = state.decisions || {}, added = state.added || [], fills = state.fills || {};
+  const ref = it => it.id || '"' + it.title + '"';
+  const decided = items.filter(it => decisions[it.key]);
+  const action = decided.filter(it => decisions[it.key].d !== 'd0');
+  const accepted = decided.filter(it => decisions[it.key].d === 'd0');
+  const notReviewed = items.filter(it => !decisions[it.key]);
+  const carried = doc.carried || [], boiler = doc.boiler || [];
+  const everything = items.concat(carried, boiler).sort((a, b) => a.line - b.line);
+  const states = new Map(everything.map(it => [it, placeholderStates(it, fills[it.key])]));
+  const filled = items.filter(it => states.get(it).some(s => s.value));
+  const open = everything.filter(it => states.get(it).some(s => !s.value));
+  const tbdItems = everything.filter(it => it.tbd);
+  const baseline = {};
+  for (const it of items) {
+    const d = decisions[it.key];
+    if (d && (d.d === 'd0' || (doc.type === 'features' && d.d === 'd1'))) baseline[it.key] = it.rhash || it.hash;
+  }
+  for (const it of carried) baseline[it.key] = it.rhash || it.hash;
+  const m = doc.meta || {};
+  const info = [m.status && 'status ' + m.status, m.version && 'version ' + m.version].filter(Boolean).join(', ');
+
+  const L = [];
+  L.push('# Review: ' + doc.path, '');
+  L.push('- Document: `' + doc.path + '`' + (info ? ' (' + info + ' at time of review)' : ''));
+  L.push('- Reviewer: ' + (opts.reviewer || 'Unnamed reviewer'));
+  L.push('- Date: ' + opts.date);
+  L.push('- Verdict: ' + (state.verdict || 'Not given') + (state.asDrafted && state.verdict === 'Approved' ? ' (approved as drafted: every item not flagged or changed was accepted in bulk)' : ''));
+  L.push('- Coverage: ' + decided.length + ' of ' + items.length + ' items decided; ' + action.length + ' need action; ' + added.length + ' added; ' + filled.length + ' with placeholder values' +
+    (carried.length ? '; ' + carried.length + ' unchanged since an earlier review' : '') + (boiler.length ? '; ' + boiler.length + ' boilerplate' : ''));
+  L.push('- Review status: Open', '');
+  L.push('> For agents: apply every entry under "Action required", "Added items" and "Placeholder values" to `' + doc.path + '`, then replace each "Resolution: pending" with what you did (or why not). Set "Review status" to Applied when all entries are resolved, or Partially applied otherwise. Leave accepted items unchanged. Line numbers refer to the document as reviewed; find items by ID or text if it has changed. Keep the full proposal and its breakdowns (BUSINESS.md, PRODUCT.md, TECHNICAL.md) consistent when applying a change to any of them.', '');
+
+  L.push('## Action required (' + action.length + ')', '');
+  if (!action.length) L.push('None.', '');
+  for (const it of action) {
+    const d = decisions[it.key], dec = decOf(d.d);
+    L.push('### ' + ref(it) + ' · ' + dec.name, '');
+    L.push('Section: ' + (it.section || '(none)') + ' · Line ' + it.line, '');
+    L.push('Original:', '', fenceBlock(it.content), '');
+    if (d.note) L.push('**' + (dec.note || 'Notes') + ':** ' + d.note.trim(), '');
+    if (d.extra) L.push('**' + (dec.extra || 'Additional notes') + ':** ' + d.extra.trim(), '');
+    if (!d.note && !d.extra) L.push('_No notes given._', '');
+    L.push('Resolution: pending', '');
+  }
+  L.push('## Added items (' + added.length + ')', '');
+  if (!added.length) L.push('None.', '');
+  for (const a of added) {
+    L.push('### ' + truncate(a.title, 80), '');
+    L.push('Add to section: ' + (a.section || '(choose an appropriate section)'), '');
+    L.push(a.title.trim(), '');
+    if (a.details) L.push('**Details:** ' + a.details.trim(), '');
+    L.push('Resolution: pending', '');
+  }
+  L.push('## Placeholder values (' + filled.length + ')', '');
+  if (!filled.length) L.push('None.', '');
+  for (const it of filled) {
+    L.push('### ' + ref(it) + ' · Fill placeholders', '');
+    L.push('Section: ' + (it.section || '(none)') + ' · Line ' + it.line, '');
+    for (const s of states.get(it).filter(x => x.value)) L.push('- ' + (s.col ? 'Column "' + s.col + '": ' : '') + '`' + s.token + '` → ' + s.value);
+    L.push('', 'Resolution: pending', '');
+  }
+  L.push('## Unfilled placeholders (' + open.length + ')', '');
+  if (!open.length) L.push('None.', '');
+  for (const it of open) L.push('- ' + ref(it) + ' (line ' + it.line + '): ' + states.get(it).filter(s => !s.value).map(s => '`' + s.token + '`').join(', '));
+  if (open.length) L.push('');
+  if (tbdItems.length) {
+    L.push('## Open TBDs (' + tbdItems.length + ')', '');
+    for (const it of tbdItems) L.push('- ' + ref(it) + ' (line ' + it.line + ')');
+    L.push('');
+  }
+  L.push('## Accepted (' + accepted.length + ')', '');
+  if (!accepted.length) L.push('None.', '');
+  const bulk = accepted.filter(it => decisions[it.key].bulk).length;
+  if (bulk) L.push(bulk + ' of these were accepted in bulk, without being opened one by one.', '');
+  for (const it of accepted) L.push('- ' + ref(it) + (it.id ? ' — ' + it.title : '') + ' (line ' + it.line + ')');
+  if (accepted.length) L.push('');
+  if (carried.length || boiler.length) {
+    L.push('## Not shown (' + (carried.length + boiler.length) + ')', '');
+    if (carried.length) L.push('- ' + carried.length + ' item' + (carried.length !== 1 ? 's' : '') + ' unchanged since an earlier review, accepted again without being shown.');
+    if (boiler.length) L.push('- ' + boiler.length + ' boilerplate item' + (boiler.length !== 1 ? 's' : '') + ' (document header, introduction, "How this file works", "Approval"), approved with the document.');
+    L.push('');
+  }
+  L.push('## Not reviewed (' + notReviewed.length + ')', '');
+  if (!notReviewed.length) L.push('None.', '');
+  for (const it of notReviewed) L.push('- ' + ref(it) + (it.id ? ' — ' + it.title : '') + ' (line ' + it.line + ')');
+  L.push('', '<!-- review-baseline ' + JSON.stringify(baseline).replace(/--/g, '-\\u002d') + ' -->');
+  return L.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+// ── markdown rendering (with source line numbers on blocks) ────
+// Every block carries data-line (0-based source line) so the read view can map a
+// paragraph, list item or table row back to its review item.
+const LIST_RE = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+function slugify(t, used) {
+  let s = stripMd(t).toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-');
+  if (!s) s = 'section';
+  if (used[s] !== undefined) { used[s]++; s += '-' + used[s]; } else used[s] = 0;
+  return s;
+}
+function resolvePath(base, rel) {
+  const parts = base.split('/'); parts.pop();
+  for (const p of rel.split('/')) { if (p === '..') parts.pop(); else if (p && p !== '.') parts.push(p); }
+  return parts.join('/');
+}
+function linkHtml(text, url, ctx) {
+  const raw = url.replace(/&amp;/g, '&');
+  if (/^(https?:|mailto:)/i.test(raw)) return '<a href="' + esc(raw) + '" target="_blank" rel="noopener">' + text + '</a>';
+  if (raw.startsWith('#')) return '<a href="#" data-anchor="' + esc(raw.slice(1)) + '">' + text + '</a>';
+  const [p, a] = raw.split('#');
+  if (/\.(md|markdown)$/i.test(p)) return '<a href="#" data-doc="' + esc(resolvePath(ctx.docPath || '', p)) + '"' + (a ? ' data-anchor="' + esc(a) + '"' : '') + '>' + text + '</a>';
+  return '<a href="' + esc(raw) + '" target="_blank" rel="noopener">' + text + '</a>';
+}
+function inline(s, ctx) {
+  ctx = ctx || {};
+  const codes = [];
+  s = String(s).replace(/`([^`]+)`/g, (m, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
+  s = esc(s);
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, t, u) => linkHtml(t, u, ctx));
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+  s = s.replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s.,;:!?)])/g, '$1<em>$2</em>');
+  s = s.replace(PH_RE, '$1<mark class="ph">$2</mark>');
+  s = s.replace(/\bTBD\b/g, '<mark class="tbd">TBD</mark>');
+  s = s.replace(/\u0000(\d+)\u0000/g, (m, n) => '<code>' + esc(codes[+n]) + '</code>');
+  return s;
+}
+function renderList(lines, i, base, ctx) {
+  const first = LIST_RE.exec(lines[i]);
+  const indent = leadWs(lines[i]), ordered = /\d/.test(first[2]);
+  const startNum = ordered ? parseInt(first[2], 10) : 1;
+  let out = ordered ? '<ol' + (startNum !== 1 ? ' start="' + startNum + '"' : '') + '>' : '<ul>';
+  while (i < lines.length) {
+    const m = LIST_RE.exec(lines[i]);
+    if (!m || leadWs(lines[i]) !== indent || /\d/.test(m[2]) !== ordered) break;
+    const itemLine = i; i++;
+    const body = [m[3]], sub = [];
+    while (i < lines.length) {
+      const s = lines[i];
+      if (!s.trim()) {
+        let k = i; while (k < lines.length && !lines[k].trim()) k++;
+        if (k < lines.length && leadWs(lines[k]) > indent) { while (i < k) { sub.push(''); i++; } continue; }
+        break;
+      }
+      if (leadWs(s) > indent) { sub.push(s); i++; continue; }
+      if (!sub.length && !LIST_RE.test(s) && !/^\s*(#{1,6}\s|```|~~~|>|\||<!--)/.test(s)) { body.push(s.trim()); i++; continue; }
+      break;
+    }
+    let j = 0;
+    while (j < sub.length && sub[j].trim() && !LIST_RE.test(sub[j]) && !/^\s*(```|~~~|\||>)/.test(sub[j])) { body.push(sub[j].trim()); j++; }
+    const nestedLines = dedent(sub.slice(j));
+    let text = body.join(' '), prefix = '';
+    const cb = /^\[([ xX])\]\s+/.exec(text);
+    if (cb) { prefix = '<input type="checkbox" disabled' + (cb[1] !== ' ' ? ' checked' : '') + '> '; text = text.slice(cb[0].length); }
+    const nested = nestedLines.some(x => x.trim()) ? renderBlocks(nestedLines, base + itemLine + 1 + j, ctx) : '';
+    out += '<li class="block" data-line="' + (base + itemLine) + '">' + prefix + inline(text, ctx) + nested + '</li>';
+  }
+  return { html: out + (ordered ? '</ol>' : '</ul>'), next: i };
+}
+function renderBlocks(lines, base, ctx) {
+  let html = '', i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim()) { i++; continue; }
+    if (/^\s*<!--/.test(l)) { while (i < lines.length && !/-->/.test(lines[i])) i++; i++; continue; }
+    const fm = /^\s*(`{3,}|~{3,})\s*([\w-]*)/.exec(l);
+    if (fm) {
+      const fence = fm[1], lang = fm[2].toLowerCase(), start = i; i++;
+      const buf = [];
+      while (i < lines.length && !lines[i].trim().startsWith(fence)) { buf.push(lines[i]); i++; }
+      i++;
+      const code = esc(dedent(buf).join('\n'));
+      html += lang === 'mermaid'
+        ? '<div class="mermaid-wrap block" data-line="' + (base + start) + '"><pre class="mermaid">' + code + '</pre></div>'
+        : '<pre class="block" data-line="' + (base + start) + '"><code>' + code + '</code></pre>';
+      continue;
+    }
+    const hm = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(l);
+    if (hm) {
+      const lvl = hm[1].length, t = hm[2].trim(), id = slugify(t, ctx.slugs || (ctx.slugs = {}));
+      if (ctx.toc && lvl >= 2 && lvl <= 3) ctx.toc.push({ lvl, id, text: stripMd(t) });
+      html += '<h' + lvl + ' id="' + id + '" class="block" data-line="' + (base + i) + '">' + inline(t, ctx) + '</h' + lvl + '>';
+      i++; continue;
+    }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { html += '<hr>'; i++; continue; }
+    if (/^\s*\|/.test(l) && isTableSeparator(lines[i + 1] || '')) {
+      const head = splitCells(l); i += 2;
+      let rows = '';
+      while (i < lines.length && /^\s*\|/.test(lines[i])) {
+        rows += '<tr class="block" data-line="' + (base + i) + '">' + splitCells(lines[i]).map(c => '<td>' + inline(c, ctx) + '</td>').join('') + '</tr>';
+        i++;
+      }
+      html += '<div class="table-wrap"><table><thead><tr>' + head.map(h => '<th>' + inline(h, ctx) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+      continue;
+    }
+    if (/^\s*>/.test(l)) {
+      const start = i, buf = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) { buf.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
+      html += '<blockquote class="block" data-line="' + (base + start) + '">' + renderBlocks(buf, base + start, ctx) + '</blockquote>';
+      continue;
+    }
+    if (LIST_RE.test(l)) { const r = renderList(lines, i, base, ctx); html += r.html; i = r.next; continue; }
+    const start = i, buf = [];
+    while (i < lines.length && lines[i].trim() && !/^\s*(#{1,6}\s|```|~~~|>|<!--)/.test(lines[i]) && !LIST_RE.test(lines[i]) &&
+      !(/^\s*\|/.test(lines[i]) && isTableSeparator(lines[i + 1] || ''))) { buf.push(lines[i]); i++; }
+    if (!buf.length) { buf.push(lines[i]); i++; }
+    // Header-style lines ("Status: … | Version: …", "References: …") keep their line breaks.
+    const joiner = buf.length > 1 && buf.every(x => /^\s*[A-Z][\w ]{1,20}:\s/.test(x)) ? '<br>' : ' ';
+    html += '<p class="block' + (joiner === '<br>' ? ' meta' : '') + '" data-line="' + (base + start) + '">' + buf.map(x => inline(x, ctx)).join(joiner) + '</p>';
+  }
+  return html;
+}
+function renderMarkdown(text, ctx) {
+  ctx = Object.assign({ toc: [], slugs: {} }, ctx || {});
+  const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+  return { html: renderBlocks(lines, ctx.lineBase || 0, ctx), toc: ctx.toc };
+}
+
+if (typeof module !== 'undefined') module.exports = { parseDoc, partitionItems, mergeBaselines, parseBaseline, orderItems, needsDecision,
+  acceptRemaining, buildReviewMarkdown, renderMarkdown, inline, typeOf, groupOf, sortKey, emptyState, reviewFileName, hasReviewContent, DOC_TYPES };
+</script>
+
+<script id="ui">
+// ════════════════════════════════════════════════════════════════════
+// UI
+// ════════════════════════════════════════════════════════════════════
+const $ = id => document.getElementById(id);
+const STORE = 'pplr:v1:';
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(STORE + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(STORE + k, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(STORE + k); } catch (e) {} }
+};
+
+let docs = [];                 // every loaded file (reviewable docs and saved reviews)
+let baselines = {};
+let source = { mode: 'none', generated: '' };
+let view = { name: 'home', di: -1, tab: 'read' };
+let itemIdx = 0;
+let reviewOrder = LS.get('order', 'decisions');
+let theme = LS.get('theme-v2', 'dark');
+let pendingScroll = null;
+
+// ── loading ───────────────────────────────────────────────────
+async function fetchLive(paths) {
+  const res = await Promise.all(paths.map(p => fetch(encodeURI(p) + '?t=' + Date.now(), { cache: 'no-store' })
+    .then(r => r.ok ? r.text() : null).catch(() => null)));
+  return paths.map((p, i) => res[i] !== null ? { path: p, text: res[i] } : null).filter(Boolean);
+}
+async function loadFiles() {
+  const bundle = window.DOC_BUNDLE;
+  let files = bundle && Array.isArray(bundle.files) ? bundle.files.slice() : [];
+  source = { mode: files.length ? 'bundle' : 'none', generated: bundle ? bundle.generated : '' };
+  if (/^https?:$/.test(location.protocol)) {
+    const live = await fetchLive(files.length ? files.map(f => f.path) : KNOWN_FILES);
+    if (live.length) {
+      const byPath = new Map(files.map(f => [f.path, f]));
+      live.forEach(f => byPath.set(f.path, f));
+      files = [...byPath.values()];
+      source.mode = 'live';
+    }
+  }
+  baselines = mergeBaselines(files.filter(f => groupOf(f.path) === 'reviews').map(f => f.text));
+  const keep = new Map(docs.map(d => [d.path, d]));
+  docs = files.sort((a, b) => sortKey(a.path).localeCompare(sortKey(b.path))).map(f => makeDoc(f.path, f.text, keep.get(f.path)));
+  renderSourceInfo();
+  if (view.di >= docs.length) view = { name: 'home', di: -1, tab: 'read' };
+  render();
+}
+function reloadFiles() {
+  if (/^https?:$/.test(location.protocol)) { loadFiles().then(() => toast('Files reloaded')); return; }
+  // From disk: load the bundle script again (no permission needed for <script>).
+  const s = document.createElement('script');
+  s.src = 'docs-bundle.js?t=' + Date.now();
+  s.onload = () => { loadFiles().then(() => toast('Bundle reloaded')); s.remove(); };
+  s.onerror = () => { toast('Could not read docs-bundle.js. Run: node build-bundle.mjs'); s.remove(); };
+  document.body.appendChild(s);
+}
+function makeDoc(path, text, prev) {
+  const type = typeOf(path), parsed = parseDoc(text);
+  const doc = { path, text, type, tc: DOC_TYPES[type], group: groupOf(path), h1: parsed.h1, meta: parsed.meta,
+    sections: parsed.sections, allItems: parsed.items, items: [], carried: [], boiler: [], showAll: prev ? prev.showAll : false,
+    state: null, stale: 0, decisionCount: 0, reviewable: type !== 'review' };
+  partition(doc);
+  loadState(doc);
+  return doc;
+}
+function partition(doc) {
+  if (!doc.reviewable) { doc.items = []; return; }
+  const r = partitionItems(doc.allItems, baselines[doc.path], doc.showAll);
+  doc.items = r.review; doc.carried = r.carried; doc.boiler = r.boiler;
+  applyOrder(doc);
+}
+function applyOrder(doc) {
+  const r = orderItems(doc.items, reviewOrder, it => doc.state && doc.state.fills[it.key]);
+  doc.items = r.items; doc.decisionCount = r.decisionCount;
+}
+function loadState(doc) {
+  const saved = LS.get('doc:' + doc.path, null), state = emptyState();
+  let stale = 0;
+  if (saved) {
+    const find = k => doc.allItems.find(i => i.key === k);
+    for (const [k, v] of Object.entries(saved.decisions || {})) { const it = find(k); if (it && it.hash === v.hash) state.decisions[k] = v; else stale++; }
+    for (const [k, v] of Object.entries(saved.fills || {})) { const it = find(k); if (it && it.hash === v.hash) state.fills[k] = v; else stale++; }
+    state.added = Array.isArray(saved.added) ? saved.added : [];
+    state.verdict = saved.verdict || '';
+    state.asDrafted = !!saved.asDrafted;
+  }
+  doc.state = state; doc.stale = stale;
+  applyOrder(doc);
+}
+function save(doc) { if (!LS.set('doc:' + doc.path, doc.state)) toast('Could not save progress in this browser'); }
+
+// ── helpers ───────────────────────────────────────────────────
+function status(doc) {
+  const total = doc.items.length, done = doc.items.filter(it => doc.state.decisions[it.key]).length;
+  const action = Object.values(doc.state.decisions).filter(d => d.d !== 'd0').length;
+  return { total, done, action, pct: total ? Math.round(done / total * 100) : 0 };
+}
+function counts(doc) {
+  let open = 0, tbd = 0;
+  doc.items.forEach(it => { open += placeholderStates(it, doc.state.fills[it.key]).filter(s => !s.value).length; tbd += it.tbd; });
+  return { open, tbd };
+}
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+function el(html) { const d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstElementChild; }
+function curDoc() { return docs[view.di]; }
+function renderSourceInfo() {
+  const g = source.generated ? new Date(source.generated).toLocaleString() : '';
+  $('src-info').textContent = source.mode === 'live' ? 'Live files (served over http)' :
+    source.mode === 'bundle' ? 'From docs-bundle.js · built ' + g : 'No documents found';
+  $('src-info').title = source.mode === 'bundle' ? 'Opened from disk: documents come from docs-bundle.js. Run "node build-bundle.mjs" (or --watch) after editing, then ↻ Reload.' : '';
+}
+
+// ── navigation ────────────────────────────────────────────────
+function go(name, di, tab) {
+  view.name = name;
+  if (di !== undefined) view.di = di;
+  if (tab) view.tab = tab;
+  render();
+}
+function render() {
+  renderNav();
+  if (view.name === 'doc' && curDoc()) renderDoc();
+  else if (view.name === 'export') renderExport();
+  else renderHome();
+}
+function renderNav() {
+  const nav = $('nav'); nav.innerHTML = '';
+  const top = el('<div class="nav-top"></div>');
+  const link = (label, name) => {
+    const b = el('<button class="nav-link' + (view.name === name ? ' active' : '') + '">' + label + '</button>');
+    b.onclick = () => go(name); top.appendChild(b);
+  };
+  link('🏠 Overview', 'home');
+  link('📤 Export reviews', 'export');
+  nav.appendChild(top);
+  for (const g of GROUPS) {
+    const list = docs.map((d, i) => [d, i]).filter(([d]) => d.group === g.key);
+    if (!list.length) continue;
+    nav.appendChild(el('<div class="nav-group">' + g.label + '</div>'));
+    for (const [d, i] of list) {
+      const s = status(d);
+      const b = el('<button class="nav-doc' + (view.name === 'doc' && view.di === i ? ' active' : '') + '">' +
+        '<div class="t"><span>' + d.tc.icon + '</span><span>' + esc(d.path.split('/').pop()) + '</span></div>' +
+        (d.reviewable ? '<div class="p">' + s.done + '/' + s.total + ' decided' + (s.action ? ' · ' + s.action + ' need action' : '') + (d.state.verdict ? ' · ' + esc(d.state.verdict) : '') + '</div><div class="bar"><i style="width:' + s.pct + '%"></i></div>' : '<div class="p">' + esc(d.path) + '</div>') +
+        '</button>');
+      b.title = d.path;
+      b.onclick = () => go('doc', i, d.reviewable ? view.tab : 'read');
+      nav.appendChild(b);
+    }
+  }
+}
+
+// ── home ──────────────────────────────────────────────────────
+const TLDR_HTML = '<section class="tldr"><div class="tldr-top"><span class="tldr-tag">TL;DR</span><span class="tldr-sub">From pricepally-logistics-proposal.md · executive summary and §0</span></div><div class="tldr-grid"><div class="tldr-col benefits"><div class="tldr-h">Why it matters</div><ul><li>Customers can plan their day: on time <b>68% → ≥ 85%</b></li><li><b>Half</b> the “where is my order?” contacts</li><li>Ops spot late stops early and act before customers call</li><li>Drivers get fewer calls and photo proof in disputes</li><li>Runs for <b>~$0–50/month</b>, not $340–3,400 on SaaS</li></ul></div><div class="tldr-col features"><div class="tldr-h">What it does</div><ul><li>Tracking link in the usual messages</li><li>Milestones, live map and ETA</li><li>“Driver nearby” alert and delivery photo</li><li>Live fleet map and support view for staff</li></ul></div><div class="tldr-col approach"><div class="tldr-h">How it’s built</div><ul><li>One new service on existing systems</li><li>TypeScript first, Rust for the hot path</li><li>Free OpenStreetMap maps; no paid APIs</li><li>Live in <b>~3 weeks</b>; Lagos-wide <b>~8</b></li></ul></div></div></section>';
+function renderHome() {
+  const main = $('main'); main.innerHTML = '';
+  const wrap = el('<div class="scroll"><div class="home"></div></div>'); main.appendChild(wrap);
+  const home = wrap.firstChild;
+  home.appendChild(el('<div><h2>Pricepally Logistics: proposal review</h2>' + TLDR_HTML + '<p class="lead">Read the full proposal and its breakdowns, decide on each item (agree, challenge or change), then export review files that an agent or editor can apply. Progress is saved in this browser.</p></div>'));
+  home.appendChild(el('<div class="howto"><b>How it works</b><ol>' +
+    '<li><b>Read</b> a document (rendered, with contents). Double-click any paragraph, row or list item, or use its <i>Review</i> button, to decide on it.</li>' +
+    '<li><b>Review</b> goes item by item. Keys: <span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> decide, <span class="kbd">←</span> <span class="kbd">→</span> move, <span class="kbd">A</span> add an item. "Decisions first" shows open questions, decisions requested, proposed ADRs, TBDs and placeholders before the rest.</li>' +
+    '<li><b>Export</b> one review file per document. Save them in <code>docs/reviews/</code>. Next time, items you accepted that haven\'t changed are carried forward automatically.</li>' +
+    '<li>Documents load from <code>docs-bundle.js</code> when this page is opened from disk. After editing a document, run <code>node build-bundle.mjs</code> (or keep <code>node build-bundle.mjs --watch</code> running) and press ↻ Reload. When served over http (e.g. <code>npx serve</code>), files are read live.</li></ol></div>'));
+  if (!docs.length) {
+    home.appendChild(el('<div class="empty">No documents loaded. In this folder run <code>node build-bundle.mjs</code>, then press ↻ Reload.</div>'));
+    return;
+  }
+  for (const g of GROUPS) {
+    const list = docs.map((d, i) => [d, i]).filter(([d]) => d.group === g.key);
+    if (!list.length) continue;
+    home.appendChild(el('<div class="group-title">' + g.label + '</div>'));
+    const grid = el('<div class="cards"></div>'); home.appendChild(grid);
+    for (const [d, i] of list) grid.appendChild(docCard(d, i));
+  }
+}
+function docCard(d, i) {
+  const s = status(d), c = counts(d);
+  const card = el('<div class="card"></div>');
+  card.appendChild(el('<div class="top"><div class="ic">' + d.tc.icon + '</div><div><div class="nm">' + esc(d.path) + '</div><div class="ty">' + d.tc.label +
+    (d.reviewable ? ' · ' + d.allItems.length + ' items' : '') + (d.meta.status ? ' · ' + esc(d.meta.status) : '') + (d.meta.version ? ' · v' + esc(d.meta.version) : '') + '</div></div></div>'));
+  if (d.reviewable) {
+    card.appendChild(el('<div class="chips">' +
+      (d.decisionCount ? '<span class="chip warn">' + d.decisionCount + ' to look at first</span>' : '') +
+      (s.action ? '<span class="chip bad">' + s.action + ' need action</span>' : '') +
+      (c.open ? '<span class="chip warn">' + c.open + ' open placeholders</span>' : '') +
+      (c.tbd ? '<span class="chip bad">' + c.tbd + ' TBD</span>' : '') +
+      (d.state.added.length ? '<span class="chip add">+' + d.state.added.length + ' added</span>' : '') +
+      (d.carried.length ? '<span class="chip ok" title="Accepted earlier and unchanged">' + d.carried.length + ' unchanged</span>' : '') +
+      (d.boiler.length ? '<span class="chip" title="Header, introduction, How this file works, Approval">' + d.boiler.length + ' boilerplate</span>' : '') +
+      (d.stale ? '<span class="chip warn" title="The text changed since these answers were given">' + d.stale + ' answers cleared</span>' : '') + '</div>'));
+    card.appendChild(el('<div class="row"><div class="bigbar"><i style="width:' + s.pct + '%"></i></div><span class="prog">' + s.done + '/' + s.total + '</span></div>'));
+    const vr = el('<div class="row"><label>Verdict</label><select><option value="">Not given</option>' + VERDICTS.map(v => '<option' + (d.state.verdict === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></div>');
+    vr.querySelector('select').onchange = e => { d.state.verdict = e.target.value; if (e.target.value !== 'Approved') d.state.asDrafted = false; save(d); renderNav(); };
+    card.appendChild(vr);
+  }
+  const acts = el('<div class="row"></div>');
+  const btn = (label, cls, fn, title) => { const b = el('<button class="btn small ' + (cls || '') + '">' + label + '</button>'); if (title) b.title = title; b.onclick = fn; acts.appendChild(b); };
+  btn('Read', '', () => go('doc', i, 'read'));
+  if (d.reviewable && s.total) btn(s.done === 0 ? 'Start review →' : s.done < s.total ? 'Continue →' : 'Revisit', 'primary', () => go('doc', i, 'review'));
+  if (d.reviewable && s.done < s.total) btn('✓ Accept rest', '', () => {
+    if (!confirm('Accept the ' + (s.total - s.done) + ' undecided items in ' + d.path + '? Items you flagged or changed keep their decision.')) return;
+    acceptRemaining(d.items, d.state.decisions); save(d); render();
+  }, 'Accept every undecided item without opening it');
+  if (d.reviewable && !(d.state.asDrafted && d.state.verdict === 'Approved')) btn('Approve as drafted', '', () => {
+    if (!confirm('Approve ' + d.path + ' as drafted? Undecided items are accepted and the verdict becomes Approved. Flagged or changed items keep their decision.')) return;
+    acceptRemaining(d.items, d.state.decisions); d.state.verdict = 'Approved'; d.state.asDrafted = true; save(d); render();
+  });
+  if (d.reviewable && (d.carried.length || d.boiler.length || d.showAll)) btn(d.showAll ? 'Only what changed' : 'Review everything', 'ghost', () => { d.showAll = !d.showAll; partition(d); render(); });
+  card.appendChild(acts);
+  return card;
+}
+
+// ── document view (read / review) ────────────────────────────
+function renderDoc() {
+  const d = curDoc(), main = $('main'); main.innerHTML = '';
+  if (!d.reviewable) view.tab = 'read';
+  const s = status(d);
+  const head = el('<div class="dochead"></div>');
+  head.appendChild(el('<span style="font-size:18px">' + d.tc.icon + '</span>'));
+  head.appendChild(el('<h1 title="' + esc(d.path) + '">' + esc(d.path) + '</h1>'));
+  head.appendChild(el('<span class="badge">' + d.tc.label + '</span>'));
+  if (d.reviewable) {
+    const tabs = el('<div class="tabs"><button class="tab' + (view.tab === 'read' ? ' on' : '') + '" data-t="read">Read</button><button class="tab' + (view.tab === 'review' ? ' on' : '') + '" data-t="review">Review</button></div>');
+    tabs.querySelectorAll('.tab').forEach(b => b.onclick = () => go('doc', view.di, b.dataset.t));
+    head.appendChild(tabs);
+  }
+  head.appendChild(el('<div class="spacer"></div>'));
+  if (view.tab === 'read') {
+    const sb = el('<div class="searchbox"><input class="inp" id="search" placeholder="Search this document  ( / )"><span class="prog" id="search-info"></span></div>');
+    head.appendChild(sb);
+  } else {
+    head.appendChild(el('<span class="prog" id="rev-prog">' + s.done + ' / ' + s.total + ' decided</span>'));
+    const ob = el('<button class="btn small" title="Items needing a decision first, or document order">' + (reviewOrder === 'decisions' ? 'Decisions first' : 'Document order') + '</button>');
+    ob.onclick = () => { reviewOrder = reviewOrder === 'decisions' ? 'document' : 'decisions'; LS.set('order', reviewOrder); const key = d.items[itemIdx] && d.items[itemIdx].key; applyOrder(d); itemIdx = Math.max(0, d.items.findIndex(it => it.key === key)); renderDoc(); };
+    head.appendChild(ob);
+    const ab = el('<button class="btn small">✓ Accept rest</button>');
+    ab.onclick = () => bulkAccept();
+    head.appendChild(ab);
+    const add = el('<button class="btn small">+ Add item</button>'); add.onclick = openAdd; head.appendChild(add);
+  }
+  main.appendChild(head);
+  if (view.tab === 'review') renderReview(d); else renderRead(d);
+}
+
+// Read: rendered document, contents, search, block → review mapping.
+function renderRead(d) {
+  const r = renderMarkdown(d.text, { docPath: d.path });
+  const wrap = el('<div class="read"><div class="read-main" id="read-main"><div class="md" id="read-md"></div></div><aside class="toc" id="toc"></aside></div>');
+  $('main').appendChild(wrap);
+  $('read-md').innerHTML = r.html;
+  $('toc').innerHTML = '<div class="tt">Contents</div>' + r.toc.map(t => '<a href="#" class="h' + t.lvl + '" data-anchor="' + esc(t.id) + '" title="' + esc(t.text) + '">' + esc(t.text) + '</a>').join('');
+  decorateRead(d);
+  wireLinks(wrap);
+  renderMermaid($('read-md'));
+  // hover "Review" button
+  if (d.reviewable) {
+    const rm = $('read-main');
+    const hb = el('<button class="hover-btn" hidden>Review ▸</button>'); rm.appendChild(hb);
+    let target = null;
+    rm.addEventListener('mousemove', e => {
+      const b = e.target.closest('.block[data-line]');
+      if (!b || b === target || !$('read-md').contains(b)) return;
+      target = b;
+      const rb = b.getBoundingClientRect(), rr = rm.getBoundingClientRect();
+      hb.style.top = (rb.top - rr.top + rm.scrollTop) + 'px';
+      hb.style.left = Math.min(rb.right - rr.left - 76, rm.clientWidth - 90) + 'px';
+      hb.hidden = false;
+      const it = itemForLine(d, +b.dataset.line), dec = it && d.state.decisions[it.key];
+      hb.textContent = dec ? (d.tc.decisions.find(x => x.key === dec.d) || {}).name + ' ▸' : 'Review ▸';
+    });
+    hb.onclick = () => { if (target) openReviewAtLine(d, +target.dataset.line); };
+    $('read-md').addEventListener('dblclick', e => { const b = e.target.closest('.block[data-line]'); if (b) { window.getSelection().removeAllRanges(); openReviewAtLine(d, +b.dataset.line); } });
+  }
+  // search
+  const si = $('search');
+  if (si) {
+    let hits = [], hi = -1;
+    const run = () => {
+      const q = si.value.trim().toLowerCase();
+      $('read-md').querySelectorAll('.search-hit').forEach(x => x.classList.remove('search-hit'));
+      hits = []; hi = -1;
+      if (q.length >= 2) $('read-md').querySelectorAll('p.block, li.block, tr.block, h2, h3, h4, pre.block').forEach(b => {
+        if (b.textContent.toLowerCase().includes(q) && !b.querySelector('.search-hit')) { b.classList.add('search-hit'); hits.push(b); }
+      });
+      $('search-info').textContent = q.length >= 2 ? hits.length + ' found' : '';
+      next();
+    };
+    const next = () => { if (!hits.length) return; hi = (hi + 1) % hits.length; hits[hi].scrollIntoView({ block: 'center', behavior: 'smooth' }); $('search-info').textContent = (hi + 1) + ' / ' + hits.length; };
+    si.addEventListener('input', run);
+    si.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); next(); } if (e.key === 'Escape') { si.value = ''; run(); si.blur(); } });
+  }
+  if (pendingScroll) { scrollToLine(pendingScroll.line, pendingScroll.anchor); pendingScroll = null; }
+}
+function decorateRead(d) {
+  if (!d.reviewable) return;
+  const blocks = [...$('read-md').querySelectorAll('.block[data-line]')];
+  for (const [k, dec] of Object.entries(d.state.decisions)) {
+    const it = d.allItems.find(x => x.key === k); if (!it) continue;
+    const b = blocks.find(x => +x.dataset.line === it.start) || blocks.find(x => +x.dataset.line >= it.start && +x.dataset.line <= it.end);
+    if (b) b.classList.add('dec-' + dec.d);
+  }
+}
+function wireLinks(root) {
+  root.querySelectorAll('a[data-anchor]:not([data-doc]), a[data-doc]').forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    const target = a.dataset.doc, anchor = a.dataset.anchor;
+    if (target) {
+      const di = docs.findIndex(x => x.path.toLowerCase() === target.toLowerCase());
+      if (di < 0) { toast('Not loaded: ' + target); return; }
+      pendingScroll = anchor ? { anchor } : null;
+      go('doc', di, 'read');
+    } else scrollToLine(null, anchor);
+  }));
+}
+function scrollToLine(line, anchor) {
+  let t = null;
+  if (anchor) t = document.getElementById(anchor);
+  if (!t && line !== null && line !== undefined) {
+    const blocks = [...document.querySelectorAll('#read-md [data-line]')];
+    t = blocks.find(b => +b.dataset.line === line) || blocks.find(b => +b.dataset.line >= line);
+  }
+  if (t) { t.scrollIntoView({ block: 'center' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1700); }
+}
+function itemForLine(d, line) {
+  return d.allItems.find(it => line >= it.start && line <= it.end) || d.allItems.find(it => it.start >= line);
+}
+function openReviewAtLine(d, line) {
+  const it = itemForLine(d, line);
+  if (!it) { toast('Nothing to review here'); return; }
+  if (!d.items.includes(it)) { d.showAll = true; partition(d); toast('Showing all items, including unchanged and boilerplate ones'); }
+  itemIdx = Math.max(0, d.items.indexOf(it));
+  go('doc', view.di, 'review');
+}
+
+// Mermaid diagrams: loaded on demand from a CDN; shown as code when offline.
+let mermaidPromise = null;
+function ensureMermaid() {
+  if (window.mermaid) return Promise.resolve(true);
+  if (!mermaidPromise) mermaidPromise = new Promise(res => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js';
+    s.onload = () => res(true); s.onerror = () => res(false);
+    document.head.appendChild(s);
+  });
+  return mermaidPromise;
+}
+// Each diagram is rendered on its own: one with a syntax error falls back to its source text
+// (with the error in the tooltip) without affecting the others.
+async function renderMermaid(root) {
+  const nodes = [...root.querySelectorAll('pre.mermaid:not(.failed):not([data-processed])')];
+  if (!nodes.length) return;
+  if (!(await ensureMermaid())) { nodes.forEach(n => { n.classList.add('failed'); n.title = 'Diagram shown as text (Mermaid could not be loaded offline)'; }); return; }
+  const dk = theme === 'dark';
+  window.mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base', themeVariables: {
+    fontFamily: '"Geist Mono", ui-monospace, monospace', fontSize: '13px', darkMode: dk,
+    background: 'transparent', primaryColor: dk ? '#1b1914' : '#fffdf7', primaryTextColor: dk ? '#f5efe0' : '#0e0d0d',
+    primaryBorderColor: '#e4a712', secondaryColor: dk ? '#2b220c' : '#fdecbf', tertiaryColor: dk ? '#12110e' : '#fbf1d9',
+    lineColor: dk ? '#9a917c' : '#6b6457', textColor: dk ? '#d4cbb6' : '#3b3d42',
+    clusterBkg: dk ? '#12110e' : '#fbf1d9', clusterBorder: dk ? '#463e2b' : '#d9c08a',
+    edgeLabelBackground: dk ? '#12110e' : '#fffdf7', noteBkgColor: dk ? '#2b220c' : '#fdecbf', noteBorderColor: '#fab814' } });
+  for (const n of nodes) {
+    const src = n.textContent;
+    try {
+      await window.mermaid.parse(src);
+      await window.mermaid.run({ nodes: [n] });
+    } catch (e) {
+      n.removeAttribute('data-processed');
+      n.textContent = src;
+      n.classList.add('failed');
+      n.title = 'Diagram shown as text. Mermaid error: ' + String(e && (e.message || e.str) || e).slice(0, 300);
+    }
+  }
+}
+
+// Review: item by item.
+function renderReview(d) {
+  if (!d.items.length) {
+    $('main').appendChild(el('<div class="empty">Nothing to review here' + (d.carried.length || d.boiler.length ? ': every item is unchanged since an earlier accepted review or is boilerplate. Use "Review everything" on the overview card to see them.' : '.') + '</div>'));
+    return;
+  }
+  if (itemIdx >= d.items.length) itemIdx = 0;
+  const wrap = el('<div class="review"><div class="items" id="items"></div><div class="stage" id="stage"></div></div>');
+  $('main').appendChild(wrap);
+  renderItemList(d);
+  renderItem(d);
+}
+function renderItemList(d) {
+  const box = $('items'); box.innerHTML = '';
+  let last = null;
+  const nFirst = reviewOrder === 'decisions' ? d.decisionCount : 0;
+  d.items.forEach((it, idx) => {
+    if (idx === 0 && nFirst) { box.appendChild(el('<div class="sec"><span title="Open questions, decisions requested, proposed ADRs, TBDs, placeholders and items the author asked you to look at">Look at first (' + nFirst + ')</span></div>')); last = undefined; }
+    if (idx === nFirst && nFirst) last = null;
+    if (idx >= nFirst && it.section !== last) {
+      const sec = el('<div class="sec"><span title="' + esc(it.section) + '">' + esc(it.section || 'Top') + '</span><button title="Accept the undecided items in this section">✓ All</button></div>');
+      const name = it.section;
+      sec.querySelector('button').onclick = e => { e.stopPropagation(); bulkAccept(name); };
+      box.appendChild(sec); last = it.section;
+    }
+    const dec = d.state.decisions[it.key];
+    const open = placeholderStates(it, d.state.fills[it.key]).some(s => !s.value);
+    const row = el('<div class="it' + (idx === itemIdx ? ' on' : '') + (dec ? ' ' + dec.d : '') + '" id="it-' + idx + '"><span class="dot"></span><span class="lbl">' +
+      (it.id ? '<span class="id">' + esc(it.id) + '</span>' : '') + esc(it.title) + '</span>' + (open ? '<span class="ph">{…}</span>' : '') + '</div>');
+    row.onclick = () => { itemIdx = idx; renderItem(d); };
+    box.appendChild(row);
+  });
+  if (d.state.added.length) {
+    box.appendChild(el('<div class="sec"><span>+ Added (' + d.state.added.length + ')</span></div>'));
+    d.state.added.forEach(a => { const r = el('<div class="it"><span class="dot" style="background:var(--d3);border-color:var(--d3)"></span><span class="lbl">' + esc(a.title) + '</span></div>'); r.onclick = openAdd; box.appendChild(r); });
+  }
+}
+function refreshItemList(d) {
+  d.items.forEach((it, idx) => {
+    const r = $('it-' + idx); if (!r) return;
+    const dec = d.state.decisions[it.key];
+    r.className = 'it' + (idx === itemIdx ? ' on' : '') + (dec ? ' ' + dec.d : '');
+  });
+  const s = status(d);
+  if ($('rev-prog')) $('rev-prog').textContent = s.done + ' / ' + s.total + ' decided';
+}
+function renderItem(d) {
+  const it = d.items[itemIdx]; if (!it) return;
+  refreshItemList(d);
+  const r = $('it-' + itemIdx); if (r) r.scrollIntoView({ block: 'nearest' });
+  const stage = $('stage'); stage.innerHTML = '';
+  const fills = d.state.fills[it.key];
+  const states = placeholderStates(it, fills);
+  const card = el('<div class="itemcard"></div>');
+  card.appendChild(el('<div class="ic-head"><span class="ic-badge">' + esc(it.id || KIND_LABELS[it.kind] || 'ITEM') + '</span><div style="flex:1;min-width:0"><div class="ic-sec">' + esc(it.section || '') + '</div><div class="ic-title">' + esc(it.title) + '</div></div>' +
+    '<button class="btn small ghost" id="open-in-doc" title="Show this item in the rendered document">Show in document ↗</button></div>'));
+  let body;
+  if (it.kind === 'row' && it.headers.length) {
+    body = el('<div class="ic-body"><div class="kv">' + it.headers.map((h, k) => '<div class="k">' + inline(h || 'Column ' + (k + 1)) + '</div><div class="v">' + (inline(it.cells[k] || '', { docPath: d.path }) || '—') + '</div>').join('') + '</div></div>');
+  } else {
+    body = el('<div class="ic-body md"></div>');
+    body.innerHTML = renderMarkdown(it.kind === 'meta' ? it.content : it.content, { docPath: d.path, lineBase: it.start }).html || '<p>(No detail)</p>';
+  }
+  // Mark filled placeholders.
+  let n = 0;
+  body.querySelectorAll('mark.ph').forEach(m => { const s = states[n++]; if (s && s.value) { m.classList.add('ok'); m.title = 'Filled in: ' + s.value; } });
+  card.appendChild(body);
+  const chips = [];
+  chips.push('<span class="chip">line ' + it.line + '</span>');
+  if (it.focus) chips.push('<span class="chip warn">The author asks you to look at this</span>');
+  if (needsDecision(it, fills) && !it.focus) chips.push('<span class="chip warn">Needs a decision</span>');
+  const openPh = states.filter(s => !s.value).length;
+  if (openPh) chips.push('<span class="chip warn">' + openPh + ' open placeholder' + (openPh !== 1 ? 's' : '') + '</span>');
+  if (it.tbd) chips.push('<span class="chip bad">' + it.tbd + ' TBD</span>');
+  if (it.checked !== undefined) chips.push('<span class="chip">' + (it.checked ? 'Checklist: ticked' : 'Checklist: unticked') + '</span>');
+  card.appendChild(el('<div class="ic-meta chips">' + chips.join('') + '</div>'));
+  // Fill-in values for short placeholders.
+  const fillable = states.filter(s => s.token.slice(2, -2).trim().length <= 40);
+  if (fillable.length) {
+    const box = el('<div class="fill"><div style="font-size:12px;font-weight:700;margin-bottom:4px">Fill in placeholders</div></div>');
+    for (const s of fillable) {
+      const row = el('<div class="fr"><label>' + (s.col ? esc(s.col) + ': ' : '') + '<code>' + esc(s.token) + '</code></label><input class="inp" placeholder="Value"></div>');
+      const inp = row.querySelector('input');
+      inp.value = (fills && fills.values && fills.values[s.i]) || '';
+      inp.oninput = () => {
+        const f = d.state.fills[it.key] || (d.state.fills[it.key] = { hash: it.hash, values: {} });
+        f.hash = it.hash;
+        if (inp.value.trim()) f.values[s.i] = inp.value; else delete f.values[s.i];
+        if (!Object.keys(f.values).length) delete d.state.fills[it.key];
+        save(d);
+      };
+      box.appendChild(row);
+    }
+    card.appendChild(box);
+  }
+  // Decisions.
+  const dec = d.state.decisions[it.key];
+  const row = el('<div class="decide"></div>');
+  d.tc.decisions.forEach((x, k) => {
+    const b = el('<button class="dbtn ' + x.key + (dec && dec.d === x.key ? ' sel' : '') + '" title="Shortcut: ' + (k + 1) + '">' + x.label + '</button>');
+    b.onclick = () => decide(d, x);
+    row.appendChild(b);
+  });
+  card.appendChild(row);
+  const decCfg = dec && d.tc.decisions.find(x => x.key === dec.d);
+  if (decCfg && decCfg.note) card.appendChild(notesPanel(d, it, decCfg, dec));
+  card.appendChild(el('<div class="navrow"><button class="btn" id="prev">← Back</button><span class="ctr">' + (itemIdx + 1) + ' of ' + d.items.length + '</span><button class="btn primary" id="next">' + (itemIdx === d.items.length - 1 ? 'Finish ✓' : 'Next →') + '</button></div>'));
+  stage.appendChild(card);
+  stage.appendChild(el('<div class="hint"><span class="kbd">1</span> <span class="kbd">2</span> <span class="kbd">3</span> decide · <span class="kbd">←</span> <span class="kbd">→</span> move · <span class="kbd">A</span> add an item · Decisions and notes save automatically</div>'));
+  $('prev').disabled = itemIdx === 0;
+  $('prev').onclick = () => { if (itemIdx > 0) { itemIdx--; renderItem(d); } };
+  $('next').onclick = () => nextItem(d);
+  $('open-in-doc').onclick = () => { pendingScroll = { line: it.start }; go('doc', view.di, 'read'); };
+  wireLinks(card);
+  renderMermaid(body);
+  stage.scrollTop = 0;
+}
+function notesPanel(d, it, cfg, dec) {
+  const p = el('<div class="notes"><label>' + esc(cfg.note) + '</label><textarea class="inp" rows="3"></textarea>' + (cfg.extra ? '<label>' + esc(cfg.extra) + '</label><textarea class="inp" rows="2"></textarea>' : '') + '</div>');
+  const [a, b] = p.querySelectorAll('textarea');
+  a.value = dec.note || ''; a.oninput = () => { dec.note = a.value; save(d); };
+  if (b) { b.value = dec.extra || ''; b.oninput = () => { dec.extra = b.value; save(d); }; }
+  return p;
+}
+function decide(d, x) {
+  const it = d.items[itemIdx], prev = d.state.decisions[it.key];
+  const keep = prev && prev.d === x.key;
+  d.state.decisions[it.key] = { d: x.key, note: keep ? prev.note : '', extra: keep ? prev.extra : '', hash: it.hash };
+  save(d);
+  renderNav();
+  if (x.note) { renderItem(d); setTimeout(() => { const t = document.querySelector('.notes textarea'); if (t) t.focus(); }, 30); }
+  else setTimeout(() => nextItem(d), 150);
+}
+function nextItem(d) {
+  if (itemIdx < d.items.length - 1) { itemIdx++; renderItem(d); }
+  else { toast('End of document'); go('home'); }
+}
+function bulkAccept(section) {
+  const d = curDoc();
+  const open = d.items.filter(it => !d.state.decisions[it.key] && (section === undefined || it.section === section)).length;
+  if (!open) return;
+  if (section === undefined && !confirm('Accept the ' + open + ' undecided items? Flagged or changed items keep their decision.')) return;
+  acceptRemaining(d.items, d.state.decisions, section);
+  save(d);
+  const nx = d.items.findIndex(it => !d.state.decisions[it.key]);
+  if (nx >= 0) itemIdx = nx;
+  renderNav(); renderDoc();
+}
+
+// Added items.
+function openAdd() {
+  const d = curDoc(); if (!d || !d.reviewable) return;
+  const ov = el('<div class="overlay"><div class="modal"><h3>Add to ' + esc(d.path) + '<button class="btn small ghost" id="add-close">×</button></h3><div class="body">' +
+    '<label>Section</label><select class="inp" id="add-sec">' + d.sections.map(s => '<option>' + esc(s) + '</option>').join('') + '<option value="">(new section or let the editor decide)</option></select>' +
+    '<label>Item</label><textarea class="inp" id="add-text" rows="3" placeholder="The new requirement, risk, question or change"></textarea>' +
+    '<label>Details (optional)</label><textarea class="inp" id="add-details" rows="3" placeholder="Context, acceptance criteria, links"></textarea>' +
+    '<div><button class="btn primary" id="add-go">+ Add item</button></div></div><div class="added" id="add-list"></div></div></div>');
+  document.body.appendChild(ov);
+  const close = () => { ov.remove(); if (view.tab === 'review') renderItemList(d); };
+  const list = () => {
+    const box = $('add-list');
+    box.innerHTML = d.state.added.length ? '<div style="font-size:12px;font-weight:700;margin-bottom:4px">Added (' + d.state.added.length + ')</div>' : '';
+    d.state.added.forEach((a, k) => {
+      const r = el('<div class="a"><div><b>' + esc(a.title) + '</b><div style="color:var(--muted);font-size:12px">' + esc(a.section || '(any section)') + (a.details ? ' · ' + esc(truncate(a.details, 80)) : '') + '</div></div><button class="btn small">Remove</button></div>');
+      r.querySelector('button').onclick = () => { d.state.added.splice(k, 1); save(d); list(); };
+      box.appendChild(r);
+    });
+  };
+  list();
+  $('add-close').onclick = close;
+  ov.onclick = e => { if (e.target === ov) close(); };
+  $('add-go').onclick = () => {
+    const t = $('add-text').value.trim(); if (!t) { $('add-text').focus(); return; }
+    d.state.added.push({ section: $('add-sec').value, title: t, details: $('add-details').value.trim() });
+    save(d); $('add-text').value = ''; $('add-details').value = ''; list(); toast('Added');
+  };
+  setTimeout(() => $('add-text').focus(), 30);
+}
+
+// ── export ────────────────────────────────────────────────────
+function download(name, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+}
+function copy(text, done) {
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => done('Copied'), () => {
+    const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); done('Copied'); } catch (e) { done('Copy failed'); } t.remove();
+  });
+}
+function renderExport() {
+  const main = $('main'); main.innerHTML = '';
+  const wrap = el('<div class="scroll"><div class="export"></div></div>'); main.appendChild(wrap);
+  const box = wrap.firstChild;
+  const reviewer = $('reviewer').value.trim(), date = localDate();
+  const outs = docs.filter(d => d.reviewable && hasReviewContent(d.state)).map(d => ({ d, name: reviewFileName(d.path, date), md: buildReviewMarkdown(d, d.state, { reviewer, date }) }));
+  box.appendChild(el('<div><h2 style="margin:0 0 4px">Export reviews</h2><p class="lead">One review file per document you worked on. <b>Submit as pull request</b> opens GitHub with the file ready to go into <code>docs/reviews/</code> of <code>' + esc(REPO.owner + '/' + REPO.name) + '</code>: choose <i>Create a new branch… and start a pull request</i> (or <i>Propose changes</i>). Without a GitHub account, download the file and send it to the Product Lead. Once a review is merged, items you accepted are carried forward and only changes are shown next time.' +
+    (reviewer ? '' : ' <b>Tip:</b> add your name at the top so reviews record who made them.') + '</p></div>'));
+  if (!outs.length) { box.appendChild(el('<div class="empty">Nothing to export yet. Record at least one decision, added item, placeholder value or verdict.</div>')); return; }
+  const t = outs.reduce((a, o) => { const v = Object.values(o.d.state.decisions); a.acc += v.filter(x => x.d === 'd0').length; a.act += v.filter(x => x.d !== 'd0').length; a.add += o.d.state.added.length; return a; }, { acc: 0, act: 0, add: 0 });
+  box.appendChild(el('<div class="chips" style="margin:6px 0 10px"><span class="chip ok">✓ ' + t.acc + ' accepted</span><span class="chip bad">' + t.act + ' need action</span>' + (t.add ? '<span class="chip add">+' + t.add + ' added</span>' : '') + '</div>'));
+  const allRow = el('<div class="row" style="display:flex;gap:8px;margin-bottom:6px"></div>');
+  const dlAll = el('<button class="btn primary">Download all (' + outs.length + ')</button>');
+  dlAll.onclick = () => outs.forEach((o, i) => setTimeout(() => download(o.name, o.md), i * 300));
+  const cpAll = el('<button class="btn">Copy all as one text</button>');
+  cpAll.onclick = () => copy(outs.map(o => '<!-- file: docs/reviews/' + o.name + ' -->\n' + o.md).join('\n\n'), toast);
+  allRow.append(dlAll, cpAll); box.appendChild(allRow);
+  for (const o of outs) {
+    const sec = el('<div class="out"><div class="out-h"><span class="nm">docs/reviews/' + esc(o.name) + '</span><span class="status"></span>' +
+      '<select class="inp" style="padding:3px 6px" title="Verdict"><option value="">Verdict: not given</option>' + VERDICTS.map(v => '<option' + (o.d.state.verdict === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
+      '<button class="btn small primary pr">Submit as pull request</button><button class="btn small dl">Download</button><button class="btn small cp">Copy</button></div><pre></pre></div>');
+    sec.querySelector('pre').textContent = o.md;
+    const st = sec.querySelector('.status');
+    sec.querySelector('.pr').onclick = () => {
+      const p = reviewPrUrl(o.name, o.md);
+      if (p.prefilled) { window.open(p.url, '_blank', 'noopener'); st.textContent = 'Opened on GitHub'; return; }
+      copy(o.md, m => {
+        st.textContent = m === 'Copied' ? 'Copied: paste it into the file on GitHub' : 'Copy failed: use Download, then upload';
+        toast(m === 'Copied' ? 'Review copied. Paste it into the new file on GitHub.' : 'Copy failed. Download the file and upload it on GitHub.');
+        window.open(p.url, '_blank', 'noopener');
+      });
+    };
+    sec.querySelector('.dl').onclick = () => { download(o.name, o.md); st.textContent = 'Downloaded'; };
+    sec.querySelector('.cp').onclick = () => copy(o.md, m => st.textContent = m);
+    sec.querySelector('select').onchange = e => { o.d.state.verdict = e.target.value; if (e.target.value !== 'Approved') o.d.state.asDrafted = false; save(o.d); renderExport(); renderNav(); };
+    box.appendChild(sec);
+  }
+  const clear = el('<div style="margin-top:18px"><button class="btn small ghost">Clear all saved progress in this browser…</button></div>');
+  clear.querySelector('button').onclick = () => {
+    if (!confirm('Clear every saved decision, added item, placeholder value and verdict for these documents in this browser? This cannot be undone. Export first if you need them.')) return;
+    docs.forEach(d => { LS.del('doc:' + d.path); d.state = emptyState(); d.stale = 0; applyOrder(d); });
+    toast('Progress cleared'); render();
+  };
+  box.appendChild(clear);
+}
+
+// ── keyboard, theme, start ────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (document.querySelector('.overlay')) { if (e.key === 'Escape') document.querySelector('.overlay').remove(); return; }
+  const tag = e.target.tagName;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
+  if (view.name !== 'doc' || !curDoc()) return;
+  const d = curDoc();
+  if (view.tab === 'read') { if (e.key === '/') { e.preventDefault(); const s = $('search'); if (s) s.focus(); } return; }
+  if (e.key === 'ArrowRight') { e.preventDefault(); nextItem(d); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); if (itemIdx > 0) { itemIdx--; renderItem(d); } }
+  else if (['1', '2', '3'].includes(e.key) && d.tc.decisions[+e.key - 1]) decide(d, d.tc.decisions[+e.key - 1]);
+  else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); openAdd(); }
+});
+function applyTheme(t) { theme = t; document.documentElement.dataset.theme = t; LS.set('theme-v2', t); const b = $('theme-btn'); b.textContent = t === 'dark' ? '☀' : '☾'; b.title = t === 'dark' ? 'Switch to light' : 'Switch to dark'; }
+$('theme-btn').onclick = () => { applyTheme(theme === 'dark' ? 'light' : 'dark'); if (view.name === 'doc' && view.tab === 'read') renderDoc(); };
+$('reload-btn').onclick = reloadFiles;
+$('export-btn').onclick = () => go('export');
+$('reviewer').value = LS.get('reviewer', '');
+$('reviewer').oninput = e => LS.set('reviewer', e.target.value);
+applyTheme(theme);
+loadFiles();
+</script>
+</body>
+</html>

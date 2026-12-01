@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drivers app · PricePally Logistics</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+.stage-row{display:flex;gap:36px;align-items:flex-start;padding:34px 0 30px;flex-wrap:wrap;justify-content:center}
+.fg{margin:0 0 10px;padding:9px 11px;border-radius:10px;background:#f1f1ef;font-size:12px;display:flex;gap:8px;align-items:center}
+.fg img{width:14px}
+.gps{display:flex;align-items:center;gap:8px;font-size:12px;background:var(--green-bg);color:var(--green);padding:7px 10px;border-radius:9px;font-weight:600}
+.gps i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(63,138,63,.18)}
+.gps.watch{background:var(--cream);color:var(--amber-deep)}.gps.watch i{background:var(--amber2)}
+.stop{display:flex;gap:12px;padding:11px 4px;border-bottom:1px solid var(--line);align-items:flex-start}
+.stop .num{width:26px;height:26px;border-radius:50%;background:var(--panel2);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.stop.done .num{background:var(--green);color:#fff}
+.stop.cur .num{background:var(--orange);color:#fff}
+.stop .a{font-size:13.5px;font-weight:600}
+.stop .s{font-size:12px;color:var(--muted)}
+.stop.done .a{color:var(--muted);text-decoration:line-through}
+.big{font-size:20px;font-weight:700;letter-spacing:-.3px;margin:2px 0}
+.facts{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.photo{height:140px;border:1.5px dashed var(--line2);border-radius:12px;display:grid;place-items:center;color:var(--muted);font-size:13px;background:var(--panel2);cursor:pointer;margin:8px 0}
+.photo.taken{border-style:solid;background:#efe9dc;color:var(--ink)}
+.timer{font-family:var(--mono);font-size:34px;font-weight:600;text-align:center;margin:8px 0}
+.side{max-width:380px}
+.side .card{margin-bottom:14px}
+.side li{margin:6px 0;font-size:14px}
+.check{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.check:last-child{border-bottom:0}
+.check input{margin-top:3px;accent-color:var(--green)}
+</style>
+</head>
+<body data-page="driver" data-surface="Existing drivers app (React Native) · extended, not replaced · POST /v1/driver/locations">
+<div id="page-head"></div>
+
+<main class="wrap">
+  <div class="stage-row">
+    <div class="phone"><div class="screen">
+      <div class="notch"></div>
+      <div class="status"><span>10:16</span><span>●●● 4G 71%</span></div>
+      <div class="app-bar"><b>Batch A · today</b><span class="tag amber">7 stops</span></div>
+      <div class="app-body">
+        <div class="fg"><img src="assets/logo.svg" alt=""><span><b>Pricepally: on delivery</b> · location shared while on this trip</span></div>
+        <div class="gps watch" id="gps"><i></i> Your next customer is watching · every 3 s</div>
+        <div class="map" style="height:160px;margin:12px 0"><svg viewBox="150 180 520 300" preserveAspectRatio="xMidYMid slice" id="trip-map"></svg></div>
+        <div class="stop done"><span class="num">1</span><div><div class="a">#48198 · Ikoyi, Bourdillon Rd</div><div class="s">Delivered 09:31 · photo ✓</div></div></div>
+        <div class="stop done"><span class="num">2</span><div><div class="a">#48201 · Ikoyi, Glover Rd</div><div class="s">Delivered 09:52 · photo ✓</div></div></div>
+        <div class="stop cur"><span class="num">3</span><div style="flex:1"><div class="a">#48207 · Lekki Ph 1 🎁</div><div class="s">ETA 10:20–10:35 · floor 4</div></div><span class="tag warn">Next</span></div>
+        <div class="stop"><span class="num">4</span><div><div class="a">#48213 · Lekki Ph 1</div><div class="s">ETA 10:40</div></div></div>
+        <div class="stop"><span class="num">5</span><div><div class="a">#48216 · Oniru</div><div class="s">ETA 10:58</div></div></div>
+        <div class="stop"><span class="num">6</span><div><div class="a">#48219 · VI, Adeola Odeku</div><div class="s">ETA 11:15</div></div></div>
+        <div class="stop"><span class="num">7</span><div><div class="a">#48222 · VI, Ajose Adeogun</div><div class="s">ETA 11:30</div></div></div>
+      </div>
+      <div class="app-tabs"><span class="on">● Trip</span><span>Orders</span><span>History</span><span>Me</span></div>
+    </div></div>
+
+    <div class="phone"><div class="screen">
+      <div class="notch"></div>
+      <div class="status"><span>10:22</span><span>●●● 4G 70%</span></div>
+      <div class="app-bar"><b>Stop 3 of 7 · Batch A</b><span class="tag" id="flow-tag">En route</span></div>
+      <div class="app-body" id="flow"></div>
+    </div></div>
+
+    <div class="side">
+      <div class="card">
+        <h3>What changes for drivers</h3>
+        <ul style="padding-left:18px;margin:8px 0 0">
+          <li><b>Location on trips only:</b> every 5 s, or every 3 s while the next customer has the page open; it stops when the trip ends.</li>
+          <li><b>Photo at delivery</b>, through the same upload path as the QCO photo.</li>
+          <li><b>Unchanged:</b> accept, enroute, deliver and not available still go to the ops backend, and each now carries a location fix.</li>
+          <li><b>Gift stops</b> show 🎁, the recipient and the sender’s alias. Drivers contact the recipient and never mention price.</li>
+          <li><b>Offline:</b> points are buffered and sent in a batch on reconnect. About 5–10 MB of data per 8-hour shift.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <div class="card-h"><h3>First-run setup</h3><span class="tag">Tecno · Infinix · itel</span></div>
+        <p class="cap" style="margin-bottom:6px">Battery managers on these phones kill background apps, the biggest practical risk to live tracking (§8.1).</p>
+        <label class="check"><input type="checkbox" checked> Location: “Allow all the time”</label>
+        <label class="check"><input type="checkbox" checked> Notifications allowed (for the on-delivery notice)</label>
+        <label class="check"><input type="checkbox"> Battery optimisation off for Pricepally</label>
+        <label class="check"><input type="checkbox"> Auto-start and background activity allowed</label>
+        <label class="check"><input type="checkbox"> App locked in recent apps</label>
+      </div>
+      <div class="note">Drivers consent in the app and can see their own trip history. Location is kept for 30 days and used for ETAs, safety and disputes, never for off-shift monitoring. Pilot: 5 volunteer drivers in one zone first.</div>
+      <button class="btn sm" style="margin-top:12px" onclick="photo=false;step='enroute';draw()">↺ Reset the stop flow</button>
+    </div>
+  </div>
+</main>
+
+<script src="assets/app.js"></script>
+<script>
+$('#trip-map').innerHTML = baseMap() + `<path d="M600 215 C610 260 560 330 520 380 S560 420 600 410" fill="none" stroke="#fc6a05" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="600" cy="410" r="10" fill="#fc6a05" stroke="#fff" stroke-width="3"/><circle cx="540" cy="370" r="12" fill="#fab814" stroke="#0e0d0d" stroke-width="3"/>`;
+let step = 'enroute', wait = 420, wt = null, photo = false;
+function draw() {
+  clearInterval(wt);
+  const tag = $('#flow-tag'), f = $('#flow');
+  const head = `<div class="muted" style="font-size:12px">#48207 · 🎁 Gift from “Chinedu”</div><div class="big">Ada O. (recipient)</div>
+    <div class="muted" style="font-size:13px">14 Admiralty Way, Lekki Phase 1</div>
+    <div class="facts"><span class="tag">Carry to floor 4</span><span class="tag">38 kg</span><span class="tag amber">No invoice in bag</span></div>
+    <div class="note">Note: “Blue gate, call on arrival”</div>`;
+  if (step === 'enroute') {
+    tag.className = 'tag'; tag.textContent = 'En route';
+    f.innerHTML = head + `<div style="display:flex;gap:8px;margin-top:12px"><button class="btn block" onclick="toast('Hands off to the driver’s own map app')">🧭 Navigate</button><button class="btn block" onclick="toast('Opens WhatsApp to the recipient')">WhatsApp</button></div>
+      <button class="btn amber block" style="margin-top:10px;padding:14px" onclick="step='arrived';draw()">Arrived</button>
+      <p class="muted" style="font-size:11.5px;text-align:center;margin:8px 0 0">Arrival is also detected automatically within 100 m of the drop-off point.</p>`;
+  } else if (step === 'arrived') {
+    tag.className = 'tag warn'; tag.textContent = 'Arrived 10:24';
+    f.innerHTML = head + `<div class="photo ${photo ? 'taken' : ''}" onclick="photo=true;draw()">${photo ? '✓ Photo taken · 10:27 · bag at the door' : '📷 Delivered: take photo'}</div>
+      <p class="muted" style="font-size:11.5px;margin:0 0 8px">Photograph the bag, not people’s faces.</p>
+      <button class="btn primary block" style="padding:14px" onclick="finish()">Confirm delivered</button>
+      <button class="btn ghost block" style="margin-top:8px" onclick="step='na';draw()">Customer not available</button>`;
+  } else if (step === 'na') {
+    tag.className = 'tag bad'; tag.textContent = 'Not available';
+    f.innerHTML = head + `<div class="note" style="margin:12px 0;border-color:var(--red);background:var(--red-bg)">The recipient and the sender have been notified automatically.</div>
+      <div class="timer" id="timer">7:00</div><p class="muted" style="text-align:center;font-size:12.5px;margin:0 0 12px">Wait time (set per region)</p>
+      <div style="display:flex;gap:8px"><button class="btn block" onclick="step='arrived';draw()">They came out</button><button class="btn dark block" onclick="toast('Re-attempt later on this trip; support decides after that')">Retry later</button></div>`;
+    wait = 420; wt = setInterval(() => { wait = Math.max(0, wait - 1); const t = $('#timer'); if (t) t.textContent = Math.floor(wait / 60) + ':' + String(wait % 60).padStart(2, '0'); }, 1000);
+  } else {
+    tag.className = 'tag ok'; tag.textContent = 'Delivered';
+    f.innerHTML = `<div style="text-align:center;padding:36px 8px"><div style="font-size:54px">✅</div><div class="big">Delivered 10:27</div>
+      <p class="muted">Photo saved. The sender got the photo automatically; the recipient sees it on their tracking page.</p>
+      <button class="btn amber block" style="margin-top:20px;padding:14px" onclick="toast('Next stop: #48213, Lekki Phase 1')">Next stop: #48213 →</button></div>`;
+  }
+}
+function finish() { if (!photo) return toast('Take the delivery photo first (policy for this region: photo)'); step = 'done'; draw(); }
+draw();
+</script>
+</body>
+</html>

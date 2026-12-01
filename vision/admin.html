@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin · Tracking settings · PricePally Logistics</title>
+<link rel="icon" href="assets/logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+<style>
+.adm{display:grid;grid-template-columns:220px 1fr;gap:24px;padding:24px 0 60px}
+.side a{display:block;padding:8px 12px;border-radius:9px;text-decoration:none;font-size:14px;color:var(--ink2);cursor:pointer}
+.side a.on{background:var(--panel2);color:var(--ink);font-weight:600}
+.setting{display:grid;grid-template-columns:1fr 280px;gap:20px;padding:14px 0;border-bottom:1px solid var(--line);align-items:center}
+.setting:last-child{border-bottom:0}
+.setting b{font-size:14.5px}
+.setting p{margin:2px 0 0;font-size:12.5px;color:var(--muted)}
+.range-wrap{display:flex;align-items:center;gap:10px}
+.range-wrap input{flex:1;accent-color:var(--orange)}
+.range-wrap output{font-family:var(--mono);font-size:13px;min-width:64px;text-align:right}
+.bounds{font-family:var(--mono);font-size:11px;color:var(--faint)}
+.scope{font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-left:6px}
+.savebar{position:sticky;bottom:16px;display:flex;gap:10px;align-items:center;background:var(--ink);color:#fff;border-radius:12px;padding:12px 16px;margin-top:16px;box-shadow:0 12px 30px -12px rgba(0,0,0,.4);flex-wrap:wrap}
+.savebar.hide{display:none}
+.panel[hidden]{display:none}
+@media (max-width:960px){.adm{grid-template-columns:1fr}.side{display:flex;gap:4px;overflow:auto}.setting{grid-template-columns:1fr}}
+</style>
+</head>
+<body data-page="admin" data-surface="Medusa admin · “Tracking settings” page · pp-settings + pp-feature-flag + pp-rbac + pp-audit-log">
+<div id="page-head"></div>
+
+<main class="wrap">
+  <div class="adm">
+    <nav class="side" id="side">
+      <a data-p="measures" class="on">Success measures</a>
+      <a data-p="rollout">Rollout</a>
+      <a data-p="visibility">Visibility</a>
+      <a data-p="notifications">Notifications</a>
+      <a data-p="exceptions">Exceptions</a>
+      <a data-p="freshness">Freshness &amp; ETA</a>
+      <a data-p="audit">Audit log</a>
+    </nav>
+    <div>
+      <section class="panel card" id="p-measures">
+        <div class="card-h"><h3>Success measures</h3><span class="muted" style="font-size:12.5px">Baseline from production, last 90 days (§3.5) · targets from §1.6</span></div>
+        <div class="metric-row" style="margin-top:6px">
+          <div class="hd">Measure</div><div class="hd">Baseline</div><div class="hd">Target</div>
+          <div>Delivered by end of promised window</div><div>68.3% (Batch B 42.9%)</div><div><b>≥ 85%</b></div>
+          <div>Delivery events recorded in real time</div><div>58% have any delivered time</div><div><b>≥ 98%</b></div>
+          <div>Tracking link opened</div><div>—</div><div><b>≥ 60% of orders</b></div>
+          <div>“Where is my order?” contacts</div><div>Baseline in Phase 0</div><div><b>−50%</b></div>
+          <div>ETA error, next stop (p80)</div><div>—</div><div><b>≤ 10 min</b></div>
+        </div>
+      </section>
+
+      <section class="panel card" id="p-rollout" hidden>
+        <div class="card-h"><h3>Rollout</h3><span class="tag">pp-feature-flag</span></div>
+        <p class="cap">Tracking turns on region by region with no deploy: off → milestones → live. Lagos first (89% of orders).</p>
+        <table class="t"><thead><tr><th>Region</th><th>Share of orders</th><th>Tracking mode</th></tr></thead><tbody id="ro"></tbody></table>
+        <div class="setting" style="margin-top:8px"><div><b>Partner order tracking and webhooks</b><span class="scope">per partner</span><p>Adds a tracking object to partner order responses through the partners gateway.</p></div><div class="seg toggler"><button>On</button><button class="on">Off</button></div></div>
+        <div class="setting"><div><b>International carrier tracking</b><span class="scope">per region</span><p>Stays off until real carrier integrations replace the RedStar/RTG stubs (§10.3).</p></div><div class="seg toggler"><button>On</button><button class="on">Off</button></div></div>
+      </section>
+
+      <section class="panel card" id="p-visibility" hidden><div class="card-h"><h3>Visibility</h3><span class="tag">tracking visibility</span></div><div class="set" data-g="visibility"></div></section>
+      <section class="panel card" id="p-notifications" hidden><div class="card-h"><h3>Notifications</h3><span class="tag">tracking notifications</span></div><div class="set" data-g="notifications"></div></section>
+      <section class="panel card" id="p-exceptions" hidden><div class="card-h"><h3>Exceptions</h3><span class="tag">tracking exceptions</span></div><div class="set" data-g="exceptions"></div></section>
+      <section class="panel card" id="p-freshness" hidden><div class="card-h"><h3>Freshness &amp; ETA</h3><span class="tag">tracking freshness · tracking eta</span></div><div class="set" data-g="freshness"></div></section>
+
+      <section class="panel card" id="p-audit" hidden>
+        <h3>Audit log</h3><p class="cap">Every change is written to pp-audit-log (who, what, old → new). Changes can be scheduled with an effective-from time.</p>
+        <table class="t"><thead><tr><th>When</th><th>Who</th><th>Change</th></tr></thead><tbody>
+          <tr><td class="mono" style="font-size:12px">Thu 09:12</td><td>Ifeoma · admin</td><td>Lagos · “not available” wait time 7 → 10 min, effective from Mon</td></tr>
+          <tr><td class="mono" style="font-size:12px">Wed 16:40</td><td>Ifeoma · admin</td><td>Rollout: Lagos milestones → live</td></tr>
+          <tr><td class="mono" style="font-size:12px">Wed 09:05</td><td>Segun · tech</td><td>FCT rollout off → milestones, scheduled for 8 Dec</td></tr>
+          <tr><td class="mono" style="font-size:12px">Tue 14:22</td><td>Ifeoma · admin</td><td>Proof of delivery: photo (unchanged) · OTP applies to gifts + orders ≥ ₦150,000</td></tr>
+        </tbody></table>
+      </section>
+
+      <div class="savebar hide" id="savebar"><span style="flex:1"><b id="chg">1 change</b> · scope: Lagos · needs <span class="mono">tracking.settings.write</span></span>
+        <select class="input" style="width:auto;padding:5px 8px;background:#1d1b16;color:#fff;border-color:#3a342a"><option>Apply now</option><option>Schedule for Mon 06:00</option></select>
+        <button class="btn sm amber" onclick="this.closest('.savebar').classList.add('hide');toast('Saved and audited. tracking-service picks it up within 60 s')">Save</button></div>
+    </div>
+  </div>
+</main>
+
+<script src="assets/app.js"></script>
+<script>
+// Settings and bounds from the proposal's settings catalogue (§4.9). Defaults are the proposal's.
+const R = (t, h, min, max, v, u, scope) => ({ t, h, min, max, v, u, scope });
+const C = (t, h, opts, v, scope) => ({ t, h, opts, v, scope });
+const GROUPS = {
+  visibility: [
+    R('Show live driver position when the stop is within', 'Before that, the customer sees the ETA only. Protects other customers on multi-drop trips.', 1, 10, 2, ' stops', 'region'),
+    C('Driver contact mode', 'Masked numbers are a later option (paid).', ['call', 'whatsapp', 'both', 'hidden'], 'whatsapp', 'region'),
+    C('ETA display', '', ['exact time', 'range ± N min', 'window only'], 'range ± N min', 'region'),
+    C('Item list for gift recipients', '', ['shown', 'hidden until delivered'], 'hidden until delivered', 'global'),
+    C('Show QCO “your bag” photo', '', ['on', 'off'], 'off', 'region'),
+    R('Tracking link expiry after delivery', 'Shorter is more private.', 1, 168, 24, ' h', 'global'),
+  ],
+  notifications: [
+    R('“Nearby” trigger (distance)', 'Or when the ETA is within 5 min, whichever comes first.', 100, 2000, 500, ' m', 'region'),
+    R('“Running late” trigger', 'ETA beyond the window end by this much.', 0, 60, 15, ' min', 'region, batch'),
+    R('ETA change notify threshold', 'After a reassignment, customers whose ETA moves by more than this get one update.', 10, 60, 20, ' min', 'region'),
+    R('Max proactive messages per order', '', 2, 8, 5, '', 'global'),
+    C('Gift default policy', 'The sender can override at checkout.', ['standard', 'surprise'], 'standard', 'global'),
+    C('Quiet hours (no non-critical messages)', '', ['21:00–07:00', '22:00–06:00', 'off'], '21:00–07:00', 'region'),
+  ],
+  exceptions: [
+    R('“Not available” wait time before leaving', '', 0, 20, 7, ' min', 'region'),
+    C('Re-attempt policy', '', ['retry later on same trip', 'next batch same day', 'next day', 'support decides'], 'retry later on same trip', 'region, batch'),
+    C('Customer reschedule', 'Self-service goes through the existing order edit, which can reprice.', ['off', 'request', 'self-service'], 'request', 'region'),
+    C('Proof-of-delivery requirement', '', ['none', 'photo', 'photo + OTP'], 'photo', 'region'),
+    R('Auto-arrive geofence radius', '', 30, 300, 100, ' m', 'region'),
+    C('Late goodwill compensation', 'Uses the existing wallet / loyalty modules.', ['off', 'wallet credit', 'loyalty points'], 'off', 'region'),
+  ],
+  freshness: [
+    R('Customer poll interval when approaching', '', 2, 10, 3, ' s', 'region'),
+    R('Customer poll interval out for delivery', '', 10, 60, 15, ' s', 'region'),
+    R('Driver ping while the next customer is watching', '', 2, 10, 3, ' s', 'region, vehicle'),
+    R('Driver ping while moving', '', 3, 15, 5, ' s', 'region, vehicle'),
+    R('Stale-location threshold', 'After this, the map hides the marker and ops is alerted.', 30, 300, 60, ' s', 'global'),
+    C('ETA engine', 'Valhalla is added only if the heuristic misses its target.', ['heuristic', 'valhalla'], 'heuristic', 'region'),
+    R('Raw location history retention', 'NDPA bound.', 7, 90, 30, ' days', 'global'),
+  ],
+};
+let changes = 0;
+const bump = () => { changes++; $('#chg').textContent = changes + (changes === 1 ? ' change' : ' changes'); $('#savebar').classList.remove('hide'); };
+$$('.set').forEach(box => {
+  box.innerHTML = GROUPS[box.dataset.g].map((s, i) => `<div class="setting"><div><b>${s.t}</b><span class="scope">${s.scope}</span>${s.h ? `<p>${s.h}</p>` : ''}</div><div>${s.opts
+    ? `<select class="input">${s.opts.map(o => `<option${o === s.v ? ' selected' : ''}>${o}</option>`).join('')}</select><div class="bounds">default: ${s.v}</div>`
+    : `<div class="range-wrap"><input type="range" min="${s.min}" max="${s.max}" value="${s.v}" data-u="${s.u}"><output>${s.v}${s.u}</output></div><div class="bounds">bounds ${s.min}–${s.max}${s.u} · default ${s.v}${s.u}</div>`}</div></div>`).join('');
+});
+$$('.set input[type=range]').forEach(r => { r.oninput = () => r.nextElementSibling.textContent = r.value + r.dataset.u; r.onchange = bump; });
+$$('.set select').forEach(s => s.onchange = bump);
+const RO = [['Lagos', '89%', 2], ['FCT (Abuja)', '8.4%', 1], ['Port Harcourt', '1.6%', 0], ['Ibadan', '1.4%', 0], ['International (CA, Europe, UK, US)', '0 orders ever', 0]];
+$('#ro').innerHTML = RO.map(r => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td><div class="seg toggler">${['Off', 'Milestones', 'Live'].map((m, j) => `<button class="${j === r[2] ? 'on' : ''}">${m}</button>`).join('')}</div></td></tr>`).join('');
+$$('.toggler').forEach(sg => sg.onclick = e => { const b = e.target.closest('button'); if (!b) return; $$('button', sg).forEach(x => x.classList.toggle('on', x === b)); bump(); });
+$('#side').onclick = e => { const a = e.target.closest('a'); if (!a) return; $$('#side a').forEach(x => x.classList.toggle('on', x === a)); $$('.panel').forEach(p => p.hidden = p.id !== 'p-' + a.dataset.p); };
+</script>
+</body>
+</html>
