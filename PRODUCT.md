@@ -244,4 +244,4 @@ Cut from whole journeys. Periods are rough and AI-accelerated (proposal §14.5),
 | OD-06 | Languages beyond English: which first, and when? | Strings are externalised from M1 | Product Lead |
 
 ## Approval
-The Product Lead approves feature status and requirements; the Tech Lead and Tech Team Lead confirm feasibility; the Company Lead endorses the scope (BUSINESS.md DEC-02). Verdicts are recorded in the review tool (index.html) and submitted as pull requests to `Pricepally/pricepally-logistics-proposal` (`docs/reviews/`; see README.md). After approval, the working copies in `docs/` (FEATURES.md, PRD.md, ROADMAP.md) become the source of truth.
+The Product Lead approves feature status and requirements; the Tech Lead and Tech Team Lead confirm feasibility; the Company Lead endorses the scope (BUSINESS.md DEC-02). Verdicts are recorded in the review tool (index.html) and submitted as pull requests to `bankole-pally/pricepally-logistics-proposal` (`docs/reviews/`; see README.md). After approval, the working copies in `docs/` (FEATURES.md, PRD.md, ROADMAP.md) become the source of truth.

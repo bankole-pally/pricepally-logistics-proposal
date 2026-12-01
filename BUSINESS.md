@@ -201,7 +201,7 @@ Proposal §17. Each stage starts only when its trigger is met.
 | OD-04 | Where do "where is my order?" contacts arrive today, and can they be tagged from M0? | Product Lead, with customer experience |
 
 ## Approval
-Each approver records a verdict in the review tool (index.html) and submits the exported review as a pull request to `Pricepally/pricepally-logistics-proposal`, which adds it to `docs/reviews/` (see README.md).
+Each approver records a verdict in the review tool (index.html) and submits the exported review as a pull request to `bankole-pally/pricepally-logistics-proposal`, which adds it to `docs/reviews/` (see README.md).
 
 | Role | Name | Approves | Revision | Date |
 |---|---|---|---|---|

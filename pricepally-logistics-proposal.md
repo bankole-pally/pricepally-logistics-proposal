@@ -4,7 +4,7 @@
 **Date:** 2026-12-01
 **Sponsor:** Company Lead · **Product:** Product Lead · **Technical:** Tech Lead, Tech Team Lead
 **Companion documents:** BUSINESS.md (decisions for the sponsor), PRODUCT.md (for Product), TECHNICAL.md (for the tech leads); working specs in `docs/`
-**How to review:** read and review in the review tool (`index.html`, published with GitHub Pages) and submit each review as a pull request to `Pricepally/pricepally-logistics-proposal` (README.md).
+**How to review:** read and review in the review tool (`index.html`, published with GitHub Pages) and submit each review as a pull request to `bankole-pally/pricepally-logistics-proposal` (README.md).
 
 **Scope.** An evolving ecosystem for tracking orders. It covers:
 - customer tracking

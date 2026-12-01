@@ -3,8 +3,8 @@
 The proposal for Pricepally Logistics order tracking, its business, product and technical breakdowns, and a review tool to read and review them.
 
 **Online** (the GitHub Pages site for this repository):
-- Review tool: https://pricepally.github.io/pricepally-logistics-proposal/
-- Vision demo: https://pricepally.github.io/pricepally-logistics-proposal/vision/
+- Review tool: https://bankole-pally.github.io/pricepally-logistics-proposal/
+- Vision demo: https://bankole-pally.github.io/pricepally-logistics-proposal/vision/
 
 | Document | For | Owner |
 |---|---|---|
@@ -14,7 +14,7 @@ The proposal for Pricepally Logistics order tracking, its business, product and 
 | [TECHNICAL.md](TECHNICAL.md) | Architecture, settings, security, ADRs | Tech Lead, Tech Team Lead |
 | [docs/](docs/) | Working specs (FEATURES, PRD, ROADMAP, TECHNICAL), the source of truth after approval | As above |
 
-`vision/` is a clickable demo of the finished product. Entering an order number opens a simulation of one delivery morning, viewable as the customer, driver, support, operations or admin; the chapters that follow cover each role (tracking page, driver, support, operations, admin, partners, architecture). `docs/templates/` keeps the original project templates, with their placeholders, for reference; it isn't published, and neither is `index.pre-lab.html`.
+`vision/` is a clickable demo of the finished product. Entering an order number opens a simulation of one delivery morning, viewable as the customer, driver, support, operations or admin; the chapters that follow cover each role (tracking page, driver, support, operations, admin, partners, architecture). `docs/templates/` keeps the original project templates, with their placeholders, for reference; it isn't published.
 
 ## How to review
 1. Open the site and type your name at the top.

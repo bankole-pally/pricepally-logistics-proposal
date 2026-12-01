@@ -291,4 +291,4 @@ Ordered infrastructure → contract → servers → clients within each mileston
 | OD-05 | Rust capacity for M2: available or upskilled in time? If not, TypeScript carries M2 (ADR-002) | Tech Lead, Tech Team Lead |
 
 ## Approval
-The Tech Lead and Tech Team Lead approve the architecture and ADRs; the Product Lead reviews settings defaults and product-facing trade-offs. Verdicts are recorded in the review tool (index.html) and submitted as pull requests to `Pricepally/pricepally-logistics-proposal` (`docs/reviews/`; see README.md). After approval, `docs/TECHNICAL.md` is the working copy.
+The Tech Lead and Tech Team Lead approve the architecture and ADRs; the Product Lead reviews settings defaults and product-facing trade-offs. Verdicts are recorded in the review tool (index.html) and submitted as pull requests to `bankole-pally/pricepally-logistics-proposal` (`docs/reviews/`; see README.md). After approval, `docs/TECHNICAL.md` is the working copy.
