@@ -67,17 +67,22 @@ code,pre{font-family:var(--mono)}
 *::-webkit-scrollbar-track{background:transparent}
 
 /* ── top bar: a shell prompt ── */
-.topbar{height:52px;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);font-family:var(--mono);font-size:12.5px}
-.brand{display:flex;align-items:center;gap:9px;font-weight:600;white-space:nowrap;letter-spacing:-.1px}
+.topbar{height:52px;display:flex;align-items:center;gap:6px;padding:0 12px;min-width:0;overflow:hidden;background:var(--panel);border-bottom:1px solid var(--line);font-family:var(--mono);font-size:12.5px}
+.brand{display:grid;place-items:center;width:34px;height:34px;flex:none;border:0;background:none;padding:0;border-radius:4px;cursor:pointer}
+.brand:hover{background:var(--accent-soft)}
 .brand .logo{width:20px;height:24px;flex:none;filter:drop-shadow(0 0 6px var(--glow))}
-.brand .path{color:var(--muted);font-weight:500}
-.brand .path b{color:var(--ink);font-weight:600}
-.brand .prompt{color:var(--accent)}
-.brand small{font-weight:500;color:var(--faint);margin-left:4px}
 .cursor{display:inline-block;width:.6em;height:1.1em;background:var(--accent-fill);vertical-align:-.18em;margin-left:2px;animation:blink 1.05s steps(1) infinite;box-shadow:0 0 8px var(--glow)}
 @keyframes blink{50%{opacity:0}}
 .spacer{flex:1}
-.src{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px}
+.src{color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px;min-width:0;flex:0 1 auto;margin-right:4px}
+.ibtn{display:inline-grid;place-items:center;width:34px;height:34px;flex:none;padding:0;border:1px solid var(--line2);background:var(--panel);color:var(--ink);border-radius:3px;font-size:15px;text-decoration:none;transition:border-color .12s,background .12s,color .12s}
+.ibtn:hover{border-color:var(--accent);color:var(--accent)}
+.ibtn.primary{background:var(--accent-fill);border-color:var(--accent-fill);color:var(--accent-ink)}
+.ibtn.primary:hover{background:var(--amber2);border-color:var(--amber2);color:var(--accent-ink);box-shadow:0 0 12px var(--glow)}
+.who{display:flex;align-items:center;gap:6px;height:34px;flex:0 1 160px;min-width:0;padding:0 8px;border:1px solid var(--line2);border-radius:3px;background:var(--panel);color:var(--muted);cursor:text}
+.who:focus-within{border-color:var(--accent-fill)}
+.who svg{flex:none}
+.who .inp{border:0;padding:0;background:transparent;width:100%;min-width:0;box-shadow:none!important}
 .src:not(:empty)::before{content:"● ";color:var(--d0)}
 .btn{font-family:var(--mono);font-size:12px;font-weight:500;border:1px solid var(--line2);background:var(--panel);border-radius:3px;padding:6px 11px;white-space:nowrap;transition:border-color .12s,background .12s,color .12s}
 .btn:hover{border-color:var(--accent);color:var(--accent)}
@@ -87,7 +92,7 @@ code,pre{font-family:var(--mono)}
 .btn.small{padding:3px 8px;font-size:11.5px;border-radius:2px}
 .btn.ghost{background:transparent;border-style:dashed}
 .btn:disabled{opacity:.45;cursor:default}
-#theme-btn{min-width:34px}
+
 .btn.vision{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--ink)}
 .btn.vision .ext{opacity:.7}
 .btn.vision:hover .ext{opacity:1}
@@ -323,7 +328,8 @@ textarea.inp{width:100%;resize:vertical;font-family:var(--mono);font-size:12.5px
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-family:var(--mono);font-size:12px;padding:8px 14px;border-radius:2px;border-left:3px solid var(--amber);z-index:60;box-shadow:0 8px 30px -10px rgba(0,0,0,.5)}
 .toast::before{content:"> ";color:var(--amber)}
 
-@media (max-width:900px){.layout{grid-template-columns:1fr}.nav{display:none}.read{grid-template-columns:1fr}.toc{display:none}.review{grid-template-columns:1fr}.items{display:none}.md{border:0}.brand small,.src{display:none}}
+@media (max-width:900px){.layout{grid-template-columns:1fr}.nav{display:none}.read{grid-template-columns:1fr}.toc{display:none}.review{grid-template-columns:1fr}.items{display:none}.md{border:0}.src{display:none}}
+@media (max-width:560px){.home h2{white-space:normal;animation:none;width:auto!important;max-width:100%;font-size:18px}.topbar{padding:0 8px;gap:5px}.who{flex-basis:120px}.ibtn{width:32px;height:32px}}
 @media (prefers-reduced-motion:reduce){.cursor,.home h2,.home h2::after{animation:none}.block.flash{animation:none}}
 @media print{body::after{display:none}body{background:none}}
 /* light mode: plain white, no texture */
@@ -334,18 +340,14 @@ textarea.inp{width:100%;resize:vertical;font-family:var(--mono);font-size:12.5px
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">
-    <svg class="logo" viewBox="0 0 36 43" aria-hidden="true"><path fill="#F7AF14" d="M0 27.9713C0 24.1848 0 20.3924 0 16.6059C0.0117229 12.667 1.35986 9.22049 3.92131 6.24873C6.8579 2.84909 10.5917 0.826886 15.0053 0.217294C21.406 -0.667786 26.9744 1.13754 31.4467 5.87946C33.8675 8.44678 35.2801 11.5416 35.6142 15.0761C36.0655 19.7711 34.6588 23.8683 31.5288 27.3617C28.4867 30.7613 24.6298 32.6312 20.1282 33.2056C19.249 33.3169 18.3698 33.3873 17.4847 33.3521C17.1448 33.3404 17.0393 33.4693 17.0217 33.8093C16.8517 38.012 13.4931 41.6519 9.3373 42.1736C8.93872 42.2264 8.54014 42.2498 8.14156 42.2498C6.14867 42.2498 4.16163 42.2498 2.16874 42.2498C0.902664 42.2498 0.00586146 41.3471 0.00586146 40.0811C0.00586146 36.0425 0.00586146 32.0098 0.00586146 27.9713H0ZM10.1931 31.2654C9.85897 30.9782 9.58934 30.7672 9.3373 30.5386C7.06892 28.4871 5.73837 25.8788 4.9119 22.9832C4.654 22.0747 4.54849 21.1427 4.654 20.1931C4.79467 18.9153 5.46874 18.1768 6.61172 18.124C7.12167 18.1006 7.63162 18.2002 8.11812 18.3702C12.0863 19.777 14.8178 22.4557 16.3124 26.3828C16.8107 27.6958 17.133 29.0498 16.9689 30.4741C16.9337 30.7672 17.1389 30.7731 17.344 30.7789C18.2819 30.7965 19.2197 30.7672 20.1517 30.6207C24.1668 29.9876 27.4844 28.1354 29.9638 24.8999C32.3083 21.8402 33.1934 18.3702 32.6073 14.5544C32.1384 11.5123 30.7433 8.93914 28.5218 6.81143C25.0694 3.51143 20.9195 2.19261 16.2187 2.61463C13.0535 2.89598 10.2224 4.09172 7.8016 6.1784C4.65986 8.88639 2.91901 12.3153 2.87211 16.4711C2.79591 22.9129 2.84867 29.3546 2.85453 35.7963C2.85453 35.9077 2.79591 36.0425 2.94245 36.1363C4.76536 33.6745 7.17442 32.086 10.1989 31.2478L10.1931 31.2654ZM7.12753 21.8168C7.15684 22.0219 7.15684 22.2329 7.21545 22.4322C7.98917 25.193 9.41936 27.5434 11.6877 29.337C12.2504 29.7825 12.8483 30.1869 13.5869 30.3042C14.1378 30.3921 14.4602 30.1635 14.5716 29.6184C14.6536 29.1963 14.5716 28.7919 14.4661 28.3875C13.8506 26.0194 12.5435 24.0969 10.7147 22.5026C9.98206 21.8637 9.20835 21.2775 8.27638 20.961C7.45577 20.6855 7.13925 20.9434 7.12753 21.8109V21.8168ZM5.67389 39.7352C5.70906 39.7352 5.7794 39.7352 5.84387 39.7235C8.38774 39.3894 10.6737 38.4457 12.6256 36.7752C13.3172 36.1832 13.962 35.5267 14.3195 34.6592C14.6419 33.8855 14.3371 33.4224 13.4989 33.3697C12.5494 33.3111 11.6233 33.44 10.7206 33.7214C8.18845 34.5068 6.19556 36.0015 4.81226 38.264C4.23197 39.2136 4.53677 39.7294 5.67389 39.7352Z"/><path fill="#F7AF14" d="M16.752 24.6656C16.875 22.2565 17.766 20.1581 19.372 18.3704C20.5853 17.0281 21.9804 15.9027 23.6333 15.1231C24.4129 14.7539 25.2218 14.496 26.1068 14.5135C27.2557 14.537 27.9356 15.0645 28.2287 16.1782C28.4983 17.204 28.428 18.2356 28.2287 19.2613C27.5077 22.9247 25.5441 25.6679 22.1797 27.3384C21.1949 27.8308 20.1516 28.1414 19.0203 27.989C18.0532 27.8542 17.4084 27.3091 17.0509 26.4182C16.8223 25.8613 16.7402 25.2752 16.7578 24.6656H16.752ZM26.0599 18.1301C26.0599 17.204 25.6848 16.9226 24.8232 17.1805C24.5594 17.2626 24.3074 17.3681 24.0671 17.5087C22.8948 18.1945 21.9335 19.1265 21.0601 20.1523C20.2747 21.0784 19.6827 22.1217 19.3369 23.294C19.1845 23.8098 19.0438 24.3373 19.1669 24.8825C19.2958 25.451 19.6534 25.6913 20.2278 25.5976C20.7026 25.5214 21.1305 25.3338 21.529 25.0817C23.7974 23.6516 25.2511 21.6235 25.9369 19.0386C26.0189 18.7338 26.0834 18.4173 26.0658 18.1301H26.0599Z"/></svg>
-    <span class="path">~/pricepally/<b>logistics</b></span><span class="prompt">$</span><span class="cursor" aria-hidden="true"></span>
-    <small>proposal-reviewer</small>
-  </div>
+  <button class="brand" id="brand-btn" title="PricePally Logistics · proposal reviewer (overview)" aria-label="Overview"><svg class="logo" viewBox="0 0 36 43" aria-hidden="true"><path fill="#F7AF14" d="M0 27.9713C0 24.1848 0 20.3924 0 16.6059C0.0117229 12.667 1.35986 9.22049 3.92131 6.24873C6.8579 2.84909 10.5917 0.826886 15.0053 0.217294C21.406 -0.667786 26.9744 1.13754 31.4467 5.87946C33.8675 8.44678 35.2801 11.5416 35.6142 15.0761C36.0655 19.7711 34.6588 23.8683 31.5288 27.3617C28.4867 30.7613 24.6298 32.6312 20.1282 33.2056C19.249 33.3169 18.3698 33.3873 17.4847 33.3521C17.1448 33.3404 17.0393 33.4693 17.0217 33.8093C16.8517 38.012 13.4931 41.6519 9.3373 42.1736C8.93872 42.2264 8.54014 42.2498 8.14156 42.2498C6.14867 42.2498 4.16163 42.2498 2.16874 42.2498C0.902664 42.2498 0.00586146 41.3471 0.00586146 40.0811C0.00586146 36.0425 0.00586146 32.0098 0.00586146 27.9713H0ZM10.1931 31.2654C9.85897 30.9782 9.58934 30.7672 9.3373 30.5386C7.06892 28.4871 5.73837 25.8788 4.9119 22.9832C4.654 22.0747 4.54849 21.1427 4.654 20.1931C4.79467 18.9153 5.46874 18.1768 6.61172 18.124C7.12167 18.1006 7.63162 18.2002 8.11812 18.3702C12.0863 19.777 14.8178 22.4557 16.3124 26.3828C16.8107 27.6958 17.133 29.0498 16.9689 30.4741C16.9337 30.7672 17.1389 30.7731 17.344 30.7789C18.2819 30.7965 19.2197 30.7672 20.1517 30.6207C24.1668 29.9876 27.4844 28.1354 29.9638 24.8999C32.3083 21.8402 33.1934 18.3702 32.6073 14.5544C32.1384 11.5123 30.7433 8.93914 28.5218 6.81143C25.0694 3.51143 20.9195 2.19261 16.2187 2.61463C13.0535 2.89598 10.2224 4.09172 7.8016 6.1784C4.65986 8.88639 2.91901 12.3153 2.87211 16.4711C2.79591 22.9129 2.84867 29.3546 2.85453 35.7963C2.85453 35.9077 2.79591 36.0425 2.94245 36.1363C4.76536 33.6745 7.17442 32.086 10.1989 31.2478L10.1931 31.2654ZM7.12753 21.8168C7.15684 22.0219 7.15684 22.2329 7.21545 22.4322C7.98917 25.193 9.41936 27.5434 11.6877 29.337C12.2504 29.7825 12.8483 30.1869 13.5869 30.3042C14.1378 30.3921 14.4602 30.1635 14.5716 29.6184C14.6536 29.1963 14.5716 28.7919 14.4661 28.3875C13.8506 26.0194 12.5435 24.0969 10.7147 22.5026C9.98206 21.8637 9.20835 21.2775 8.27638 20.961C7.45577 20.6855 7.13925 20.9434 7.12753 21.8109V21.8168ZM5.67389 39.7352C5.70906 39.7352 5.7794 39.7352 5.84387 39.7235C8.38774 39.3894 10.6737 38.4457 12.6256 36.7752C13.3172 36.1832 13.962 35.5267 14.3195 34.6592C14.6419 33.8855 14.3371 33.4224 13.4989 33.3697C12.5494 33.3111 11.6233 33.44 10.7206 33.7214C8.18845 34.5068 6.19556 36.0015 4.81226 38.264C4.23197 39.2136 4.53677 39.7294 5.67389 39.7352Z"/><path fill="#F7AF14" d="M16.752 24.6656C16.875 22.2565 17.766 20.1581 19.372 18.3704C20.5853 17.0281 21.9804 15.9027 23.6333 15.1231C24.4129 14.7539 25.2218 14.496 26.1068 14.5135C27.2557 14.537 27.9356 15.0645 28.2287 16.1782C28.4983 17.204 28.428 18.2356 28.2287 19.2613C27.5077 22.9247 25.5441 25.6679 22.1797 27.3384C21.1949 27.8308 20.1516 28.1414 19.0203 27.989C18.0532 27.8542 17.4084 27.3091 17.0509 26.4182C16.8223 25.8613 16.7402 25.2752 16.7578 24.6656H16.752ZM26.0599 18.1301C26.0599 17.204 25.6848 16.9226 24.8232 17.1805C24.5594 17.2626 24.3074 17.3681 24.0671 17.5087C22.8948 18.1945 21.9335 19.1265 21.0601 20.1523C20.2747 21.0784 19.6827 22.1217 19.3369 23.294C19.1845 23.8098 19.0438 24.3373 19.1669 24.8825C19.2958 25.451 19.6534 25.6913 20.2278 25.5976C20.7026 25.5214 21.1305 25.3338 21.529 25.0817C23.7974 23.6516 25.2511 21.6235 25.9369 19.0386C26.0189 18.7338 26.0834 18.4173 26.0658 18.1301H26.0599Z"/></svg></button>
   <div class="spacer"></div>
   <span class="src" id="src-info"></span>
-  <a class="btn vision" href="vision/index.html" target="_blank" rel="noopener" title="Open the vision demo site in a new tab">See the vision <svg class="ext" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a>
-  <button class="btn" id="reload-btn" title="Read the files again">↻ reload</button>
-  <input class="inp" id="reviewer" placeholder="your-name" style="width:150px" title="Recorded in exported reviews (remembered in this browser)">
-  <button class="btn primary" id="export-btn">export reviews</button>
-  <button class="btn" id="theme-btn" title="Light / dark">◐</button>
+  <a class="ibtn" href="vision/index.html" target="_blank" rel="noopener" title="See the vision (demo site, new tab)" aria-label="See the vision"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></a>
+  <button class="ibtn" id="reload-btn" title="Reload the documents" aria-label="Reload the documents"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+  <label class="who" title="Your name: recorded in exported reviews (remembered in this browser)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><input class="inp" id="reviewer" placeholder="your-name" aria-label="Your name"></label>
+  <button class="ibtn primary" id="export-btn" title="Export reviews" aria-label="Export reviews"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></button>
+  <button class="ibtn" id="theme-btn" title="Light / dark" aria-label="Switch theme">◐</button>
 </header>
 <div class="layout">
   <nav class="nav" id="nav"></nav>
@@ -1522,6 +1524,7 @@ document.addEventListener('keydown', e => {
 function applyTheme(t) { theme = t; document.documentElement.dataset.theme = t; LS.set('theme-v2', t); const b = $('theme-btn'); b.textContent = t === 'dark' ? '☀' : '☾'; b.title = t === 'dark' ? 'Switch to light' : 'Switch to dark'; }
 $('theme-btn').onclick = () => { applyTheme(theme === 'dark' ? 'light' : 'dark'); if (view.name === 'doc' && view.tab === 'read') renderDoc(); };
 $('reload-btn').onclick = reloadFiles;
+$('brand-btn').onclick = () => go('home');
 $('export-btn').onclick = () => go('export');
 $('reviewer').value = LS.get('reviewer', '');
 $('reviewer').oninput = e => LS.set('reviewer', e.target.value);

@@ -179,8 +179,17 @@ body.simbody{height:100vh;height:100dvh;overflow:hidden;background:var(--night);
 .audit div{padding:7px 0;border-bottom:1px solid var(--line)}
 .audit div:last-child{border-bottom:0}
 
-@media (max-width:1180px){.views kbd,.simbar .hide-m{display:none}.events{width:300px}}
-@media (max-width:620px){#speed,.simpill,.simbar .logo small{display:none}.clock{min-width:0}}
+@media (max-width:1440px){.views kbd,.simbar .hide-m{display:none}}
+@media (max-width:1366px){.simpill,.simbar .logo .lt{display:none}.simbar .full{display:none}.simbar .short{display:inline}.simbar{height:auto;min-height:56px;flex-wrap:wrap;row-gap:8px;padding-top:8px;padding-bottom:8px}}
+@media (max-width:1100px){.simbar{gap:8px}.views button{padding:6px 8px}.speed button{padding:5px 6px}}
+@media (max-width:1180px){.events{width:300px}.simbar .next .lbl{display:none}.simbar .next{min-width:40px;text-align:center}}
+@media (max-width:620px){#speed,.simpill,.simbar .logo small{display:none}.clock{min-width:0}
+  .simbar .next .lbl{display:none}
+  .simbar .next{min-width:40px;text-align:center}
+  .views{order:10;flex:1 0 100%;display:flex;overflow-x:auto;scrollbar-width:none}
+  .views::-webkit-scrollbar{display:none}
+  .views button{flex:1;padding:6px 8px;font-size:12.5px}
+}
 @media (max-width:960px){
   .simbar{height:auto;flex-wrap:wrap;padding:8px 12px;gap:8px}
   .cv-sheet{top:auto;left:8px;right:8px;bottom:8px;width:auto;max-height:58%}
@@ -195,7 +204,7 @@ body.simbody{height:100vh;height:100dvh;overflow:hidden;background:var(--night);
 <body class="simbody" data-page="sim" data-chrome="none">
 
 <div class="simbar">
-  <a class="logo" href="index.html" title="Home"><img src="assets/logo.svg" alt="">PricePally<small>Logistics</small></a>
+  <a class="logo" href="index.html" title="Home" aria-label="PricePally Logistics home"><img src="assets/logo.svg" alt=""><span class="lt">PricePally<small>Logistics</small></span></a>
   <span class="simpill">Simulation</span>
   <div class="views" id="views" role="tablist" aria-label="Simulation view">
     <button data-v="customer">Customer<kbd>1</kbd></button><button data-v="driver">Driver<kbd>2</kbd></button><button data-v="support">Support<kbd>3</kbd></button><button data-v="ops">Operations<kbd>4</kbd></button><button data-v="admin">Admin<kbd>5</kbd></button>
@@ -207,8 +216,8 @@ body.simbody{height:100vh;height:100dvh;overflow:hidden;background:var(--night);
     <div class="speed" id="speed" title="Simulation speed"><button data-s="auto">Auto</button><button data-s="1">1×</button><button data-s="10">10×</button><button data-s="60">60×</button><button data-s="300">300×</button></div>
     <div class="clock" id="clock"></div>
   </div>
-  <button class="lnk" id="ev-btn" title="Show what the systems do behind each screen (E)">System events</button>
-  <a class="lnk next" id="next-link" href="track.html">Customers →</a>
+  <button class="lnk" id="ev-btn" title="Show what the systems do behind each screen (E)"><span class="full">System events</span><span class="short">Events</span></button>
+  <a class="lnk next" id="next-link" href="track.html" title="Next: Customers" aria-label="Next: Customers"><span class="lbl">Customers </span>→</a>
 </div>
 <div class="scrub">
   <span id="scrub-l">05:30</span><input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Simulation time"><span id="scrub-r">11:15</span>

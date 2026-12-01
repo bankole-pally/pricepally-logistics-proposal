@@ -47,10 +47,10 @@ const EXT = '<svg class="ext" width="13" height="13" viewBox="0 0 24 24" fill="n
 function navHTML(active, dark) {
   const links = STORY.slice(1).map(s => `<a href="${s.file}" class="${s.key === active ? 'on' : ''}">${s.key === 'partners' ? 'Partners' : s.label}</a>`).join('');
   return `<nav class="nav${dark ? ' dark' : ''}"><div class="wrap">
-    <a class="logo" href="index.html"><img src="assets/logo.svg" alt="">PricePally<small>Logistics</small></a>
+    <a class="logo" href="index.html" aria-label="PricePally Logistics home"><img src="assets/logo.svg" alt=""><span class="lt">PricePally<small>Logistics</small></span></a>
     <div class="nav-links">${links}</div><div class="sp"></div>
-    <a class="review-link" href="../index.html" target="_blank" rel="noopener" title="Open the proposal review tool in a new tab">Review the plan ${EXT}</a>
-    <a class="btn sm ${dark ? 'amber' : 'ghost'}" href="index.html#track">Track an order</a>
+    <a class="review-link" href="../index.html" target="_blank" rel="noopener" title="Open the proposal review tool in a new tab"><span class="full">Review the plan</span><span class="short">Review</span> ${EXT}</a>
+    <a class="btn sm ${dark ? 'amber' : 'ghost'}" href="index.html#track"><span class="full">Track an order</span><span class="short">Track</span></a>
   </div></nav>`;
 }
 
@@ -63,9 +63,9 @@ function headHTML(key, surface) {
       <h1>${s.title}</h1><p>${s.desc}</p>
       <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><span class="surface-tag">▣ ${surface}</span><span class="surface-tag">Proposal ${s.refs}</span></div></div>
     <div class="story-nav">
-      ${prev ? `<a class="btn sm ghost" href="${prev.file}">← ${prev.key === 'home' ? 'Home' : prev.label}</a>` : ''}
+      ${prev ? `<a class="btn sm ghost" href="${prev.file}" title="Previous: ${prev.key === 'home' ? 'Home' : prev.label}" aria-label="Previous: ${prev.key === 'home' ? 'Home' : prev.label}">←<span class="lbl"> ${prev.key === 'home' ? 'Home' : prev.label}</span></a>` : ''}
       <div class="story-dots">${dots}</div>
-      ${next ? `<a class="btn sm dark" href="${next.file}">${next.label} →</a>` : `<a class="btn sm dark" href="index.html">Back to start ↺</a>`}
+      ${next ? `<a class="btn sm dark" href="${next.file}" title="Next: ${next.label}" aria-label="Next: ${next.label}"><span class="lbl">${next.label} </span>→</a>` : `<a class="btn sm dark" href="index.html" title="Back to start" aria-label="Back to start"><span class="lbl">Back to start </span>↺</a>`}
     </div></div></header>`;
 }
 
