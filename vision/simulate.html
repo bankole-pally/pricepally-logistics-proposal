@@ -165,6 +165,9 @@ body.simbody{height:100vh;height:100dvh;overflow:hidden;background:var(--night);
 .bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;display:flex}
 .bar i{display:block;height:100%}
 .legend{position:absolute;left:10px;top:10px;background:rgba(255,255,255,.92);border-radius:9px;padding:7px 10px;font-size:11.5px;display:flex;gap:10px;border:1px solid var(--line)}
+.rp-mode{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:0 0 10px}
+.rp-mode .seg button{padding:4px 9px;font-size:12px}
+.legend span.dash::before{border-radius:0;height:0;width:14px;border-top:2.5px dashed #5b7bd5;background:none;vertical-align:3px}
 .legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px;background:var(--c)}
 
 /* ── admin ── */
@@ -250,7 +253,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // Admin settings that shape the simulation (TECHNICAL.md CFG-). Changed live in the Admin view.
-const S = { N: 2, nearbyMin: 5, pollNear: 3, pollOut: 15, pollPre: 60, etaMode: 'range', etaRange: 10, contact: 'whatsapp', waitMin: 7, pod: 'photo' };
+const S = { N: 2, nearbyMin: 5, pollNear: 3, pollOut: 15, pollPre: 60, etaMode: 'range', etaRange: 10, contact: 'whatsapp', waitMin: 7, pod: 'photo', planMode: 'assisted', signoff: 'required', rerouteMode: 'suggest' };
 const DEFAULTS = Object.assign({}, S);
 const scenario = { notHome: !!(DEMO && DEMO.state === 'exception'), aud: DEMO && DEMO.gift ? 'recipient' : 'buyer' };
 
@@ -365,7 +368,28 @@ function buildEvents() {
   add(T.SUBST, 'ops', 'Substitution recorded by the purchasing officer: Ugu → Spinach.');
   add(T.PACKING, 'ops', 'Stage → PACKING (floor). Customer milestone “Packing your order”.');
   add(T.QC, 'ops', 'Stage → QC passed (QCO). Customer milestone “Quality checked”.');
-  add(T.ASSIGNED, 'ops', `Assigned to Tunde by the logistics admin: trip of ${STOPS.length} stops, this order is stop ${ME + 1}.`);
+  { const pt = planTimes();
+    if (S.planMode === 'manual') {
+      add(pt.start, 'ops', 'Planning board opened for Batch A (manual mode), pre-filled from the zone auto-assignment.');
+      add(pt.publish, 'ops', `Logistics admin published route plan v1 after ${pt.planner} min. Assignment and route_sequence written through ops.`);
+    } else {
+      add(pt.start, 'ops', `Route planning run at batch cut-off (${S.planMode} mode): solver called with 38 stops, 6 drivers, windows, capacities and zones.`);
+      add(pt.draft, 'ops', 'Solver draft ready in 4 s: 291 km (−14% against zone assignment), 97% planned on time, 1 stop not placed (location unknown; pin requested).');
+      if (S.planMode === 'assisted') {
+        add(pt.edits, 'ops', 'Planner locked 2 stops to Halima (customer request), moved 1 stop and re-optimised the rest.');
+        add(pt.publish, 'ops', `Logistics admin published route plan v2 (${pt.planner} min of planner time).`);
+      } else if (S.signoff === 'required') {
+        add(pt.pending, 'ops', `Plan waiting for sign-off (deadline ${fmt(SIGNOFF_DEADLINE)}; if unsigned, keep the previous assignment).`);
+        add(pt.publish, 'ops', 'Logistics admin signed off; route plan v1 published.');
+      } else add(pt.publish, 'ops', S.signoff === 'review' ? 'Route plan v1 published automatically; editable until departure (review window).' : 'Route plan v1 published automatically (no sign-off).');
+    }
+    add(T.ASSIGNED, 'ops', `Trips released to drivers from the published plan: Tunde has ${STOPS.length} stops, this order is stop ${ME + 1}.`);
+    for (const r of reroutes()) {
+      add(r.t, 'trk', `Re-route trigger: ${r.trigger}.`);
+      add(r.t + 0.02, 'ops', `${r.cross ? 'Suggestion (needs approval, between drivers)' : S.rerouteMode === 'auto' ? 'Re-route (same driver)' : 'Suggestion'}: ${r.text}. ${r.impact}.`);
+      if (r.withdrawT) add(r.withdrawT, 'ops', r.withdrawn + '.');
+      if (r.decideT) add(r.decideT, 'ops', r.decided);
+    } }
   add(T.ASSIGNED + 0.02, 'trk', 'trip-sync pulled Tunde’s stops (trip_version 1).');
   add(T.OUT, 'drv', 'Tunde started the trip. Background location on, every 5 s while moving.');
   add(T.OUT + 0.02, 'ops', 'Stage → OUT FOR DELIVERY.');
@@ -431,7 +455,42 @@ function fleetAt(f, t) {
   if (silent) tt = f.silent[0];
   const frac = clamp((tt - start) / f.period, 0, 1);
   const pos = t < start ? HUB.slice() : along(f.loop, f.len * frac);
-  return { pos, done: Math.floor(frac * f.stops), silent, risk: f.risk && t >= f.risk && frac < 1, finished: frac >= 1, silentFor: silent ? Math.round(t - f.silent[0]) : 0 };
+  return { pos, done: Math.floor(frac * f.stops), silent, risk: f.risk && t >= f.risk && frac < 1 && !(S.rerouteMode !== 'off' && t >= f.risk + 2), finished: frac >= 1, silentFor: silent ? Math.round(t - f.silent[0]) : 0 };
+}
+
+// ── route planning (proposal §9.6): when the batch plan is made, and the day's re-routes ──
+const DEPART = 540, SIGNOFF_DEADLINE = DEPART - 45;      // trips leave 09:00; sign-off 45 min before
+function planTimes() {
+  if (S.planMode === 'manual') return { start: 450, publish: 515, version: 1, planner: 65, label: 'manual' };
+  if (S.planMode === 'assisted') return { start: 475, draft: 475.1, edits: 477, publish: 492, version: 2, planner: 17, label: 'assisted' };
+  if (S.signoff === 'required') return { start: 475, draft: 475.1, pending: 475.2, publish: 484, version: 1, planner: 4, label: 'automated, signed off' };
+  return { start: 475, draft: 475.1, publish: 475.3, version: 1, planner: 0, label: S.signoff === 'review' ? 'automated, review window' : 'automated' };
+}
+function planStatus(t) {
+  const p = planTimes();
+  if (t < p.start) return 'none';
+  if (t >= p.publish) return 'published';
+  if (S.planMode === 'manual') return 'working';
+  if (t < p.draft) return 'drafting';
+  if (S.planMode === 'automated') return 'pending';
+  return 'draft';
+}
+const planLabel = () => { const p = planTimes(); return `v${p.version}, ${p.label}, published ${fmt(p.publish)}`; };
+const PLAN_KPI = { manual: { km: 312, ontime: 92, spread: '5–9', unplaced: 0 }, solver: { km: 291, ontime: 97, spread: '5–8', unplaced: 1 }, zone: { km: 338, ontime: 88, spread: '3–11' } };
+const PLAN_TRIPS = [['Tunde', 6, 24], ['Bola', 7, 31], ['Emeka', 8, 38], ['Halima', 6, 22], ['Musa', 6, 27], ['Chika', 5, 19]];
+const ROUTE_COLORS = { Tunde: '#fab814', Bola: '#5b7bd5', Emeka: '#c0569b', Halima: '#2a9d8f', Musa: '#8a6408', Chika: '#e76f51' };
+function reroutes() {
+  if (S.rerouteMode === 'off') return [];
+  return [
+    { t: 585, who: 'Bola', cross: true, trigger: 'Bola silent for 5 min', text: 'Move Bola’s next 2 stops to Halima (2.1 km away)', impact: 'Keeps both stops on time if Bola stays silent', withdrawT: 592, withdrawn: 'Withdrawn at 09:52: Bola is back online' },
+    { t: 590, who: 'Musa', cross: false, trigger: 'Road works on Ikate Rd, marked by a planner', text: 'Re-order Musa’s stops 3 and 4', impact: 'Saves 6 min; no window affected', decideT: S.rerouteMode === 'auto' ? 590.1 : 592, decided: S.rerouteMode === 'auto' ? 'Applied automatically (same driver, outside the freeze window). Musa acknowledged.' : 'Accepted by the logistics admin. Musa acknowledged.' },
+    { t: 605, who: 'Emeka', cross: true, trigger: 'Emeka’s last stop ETA 12:14 is past the 12:00 window', text: 'Move Emeka’s last stop to Chika, who finishes nearby at 11:20', impact: 'Emeka back on time (11:52); Chika +9 min, still on time', decideT: 607, decided: 'Accepted by the logistics admin (moves between drivers need approval). Both drivers acknowledged; the customer got the earlier ETA.' }];
+}
+function rerouteState(r, t) {
+  if (t < r.t) return null;
+  if (r.withdrawT && t >= r.withdrawT) return 'withdrawn';
+  if (r.decideT && t >= r.decideT) return 'done';
+  return 'pending';
 }
 
 // ── clock, playback ──
@@ -453,7 +512,7 @@ function startPoint() {
   if (s === 'exception') return P.stopT[ME].arr - 1;
   return START;
 }
-const JUMPS = () => [['Order placed', START], ['Packing', T.PACKING - 1], ['Out for delivery', T.OUT - 0.5], ['Driver visible', (P.visibleT || T.OUT) - 0.4], ['You’re next', P.stopT[ME - 1].dep - 0.3], ['Nearby', P.nearbyT - 0.2], [scenario.notHome ? 'At the gate' : 'Arrival', P.stopT[ME].arr - 0.3], ['Delivered', (P.stopT[ME].del || P.stopT[ME].left) - 0.2]];
+const JUMPS = () => [['Order placed', START], ['Packing', T.PACKING - 1], ['Route plan', planTimes().start - 0.3], ['Out for delivery', T.OUT - 0.5], ['Driver visible', (P.visibleT || T.OUT) - 0.4], ['You’re next', P.stopT[ME - 1].dep - 0.3], ['Nearby', P.nearbyT - 0.2], [scenario.notHome ? 'At the gate' : 'Arrival', P.stopT[ME].arr - 0.3], ['Delivered', (P.stopT[ME].del || P.stopT[ME].left) - 0.2]];
 
 function setT(v, jump) { t = clamp(v, START, END); if (jump) prevT = t; frame(true); }
 function loop(ts) {
@@ -640,7 +699,7 @@ V.driver = {
     let cur = P.stopT.findIndex(st => t < st.dep); if (cur < 0) cur = STOPS.length;
     let app = '';
     if (t < T.ASSIGNED) app = `<div class="stopcard"><span class="lbl2">Batch A</span><b>No trip assigned yet</b><p>Trips for Batch A (${WINDOW[0]}–${WINDOW[1]}) are assigned around 08:40, when bags pass QC.</p></div>`;
-    else if (t < T.OUT) app = `<div class="stopcard"><span class="lbl2">Batch A · ${STOPS.length} stops</span><b>Load bags and start the trip</b><p>Location turns on when you press Start, and off when the trip ends.</p><button class="btn primary block ${t > T.OUT - 2 ? 'hl' : ''}">Start trip</button></div>`;
+    else if (t < T.OUT) app = `<div class="stopcard"><span class="lbl2">Batch A · ${STOPS.length} stops</span><b>Load bags and start the trip</b><p>Stops are in the order of the published route plan (${planLabel()}). Location turns on when you press Start, and off when the trip ends.</p><button class="btn primary block ${t > T.OUT - 2 ? 'hl' : ''}">Start trip</button></div>`;
     else if (cur < STOPS.length) {
       const st = P.stopT[cur], at = t >= st.arr, isMe = cur === ME;
       const instr = isMe ? 'Blue gate, building 3. Call on arrival. <b>Pin updated by the customer.</b>' : 'Deliver to the gate. Call if no answer.';
@@ -731,13 +790,18 @@ V.ops = {
   build(el) {
     el.innerHTML = `<div class="ov">
       <div class="map ov-map"><svg viewBox="0 0 800 500" preserveAspectRatio="xMidYMid meet">${baseMap()}<g id="ov-layer"></g></svg>
-        <div class="legend"><span style="--c:#3f8a3f">on time</span><span style="--c:#fc6a05">at risk</span><span style="--c:#a3a6ab">silent</span><span style="--c:#fab814">Tunde (this order)</span></div><span class="attr">Ops web app · fleet map · polls every 5 s</span></div>
+        <div class="legend"><span style="--c:#3f8a3f">on time</span><span style="--c:#fc6a05">at risk</span><span style="--c:#a3a6ab">silent</span><span style="--c:#fab814">Tunde (this order)</span><span class="dash">planned route</span></div><span class="attr">Ops web app · fleet map · polls every 5 s</span></div>
       <div class="ov-side">
+        <div class="card"><div class="card-h"><h3>Route plan · Lagos · Batch A</h3><span class="tag" id="rp-tag"></span></div>
+          <div class="rp-mode">Planning mode <div class="seg" id="rp-mode"><button data-m="manual">Manual</button><button data-m="assisted">Assisted</button><button data-m="automated">Automated</button></div></div>
+          <div id="rp-body"></div></div>
+        <div class="card"><div class="card-h"><h3>Re-route suggestions</h3><span class="tag" id="rr-tag"></span></div><div id="rr-body"></div></div>
         <div class="kpis" id="ov-kpis"></div>
         <div class="card"><div class="card-h"><h3>Batch A readiness</h3><span class="tag" id="ov-ready-tag"></span></div><div id="ov-ready"></div></div>
         <div class="card"><h3>Alerts</h3><div id="ov-alerts" style="margin-top:6px"></div></div>
         <div class="card"><h3>Drivers · Lagos · Batch A</h3><table class="t" id="ov-drivers"></table></div>
       </div></div>`;
+    $v('#rp-mode').onclick = e => { const b = e.target.closest('button'); if (b) applySetting('planMode', b.dataset.m); };
   },
   update() {
     const total = 62, f = (a, b) => clamp((t - a) / (b - a), 0, 1);
@@ -750,6 +814,15 @@ V.ops = {
     const rt = $v('#ov-ready-tag'); rt.className = 'tag ' + (out >= total ? 'ok' : notReady > 10 && t > 500 ? 'warn' : ''); rt.textContent = out >= total ? 'Dispatched' : 'Departs 09:00–09:15';
     const fl = FLEET.map(d => Object.assign({ d }, fleetAt(d, t)));
     let layer = hubMark();
+    // planned routes: faint before publishing, solid once published, faint again in the background during the day
+    const ps = planStatus(t), pt = planTimes(), hasPlan = ['draft', 'pending', 'published'].includes(ps);
+    const tundeRoute = [HUB].concat(...LEGS.map(l => l.slice(1)));
+    const routes = [['Tunde', tundeRoute]].concat(FLEET.map(d => [d.name, d.loop]));
+    if (hasPlan) routes.forEach(([n, pts]) => { layer += `<polyline points="${ptsAttr(pts)}" fill="none" stroke="${ROUTE_COLORS[n]}" stroke-width="${ps === 'published' && t < T.OUT ? 3.5 : 2.5}" stroke-dasharray="${ps === 'published' ? '0' : '6 6'}" stroke-linecap="round" stroke-linejoin="round" opacity="${t >= T.OUT ? 0.35 : ps === 'published' ? 0.9 : 0.6}"/>`; });
+    if (t < T.OUT) {
+      routes.forEach(([n, pts]) => pts.slice(1).forEach(q => { layer += `<circle cx="${q[0]}" cy="${q[1]}" r="4" fill="${hasPlan ? ROUTE_COLORS[n] : '#a3a6ab'}" stroke="#fff" stroke-width="1.5"/>`; }));
+      if (hasPlan) routes.forEach(([n, pts]) => { const q = pts[Math.floor(pts.length / 2)]; layer += `<text x="${q[0] + 8}" y="${q[1] - 6}" font-family="Geist,sans-serif" font-size="11" font-weight="700" fill="${ROUTE_COLORS[n]}">${n}</text>`; });
+    }
     fl.forEach(x => { if (t >= T.OUT - 8 && !x.finished) layer += `<g transform="translate(${x.pos[0].toFixed(1)},${x.pos[1].toFixed(1)})"><circle r="8" fill="${x.silent ? '#a3a6ab' : x.risk ? '#fc6a05' : '#3f8a3f'}" stroke="#fff" stroke-width="2.5"/><text x="12" y="4" font-family="Geist,sans-serif" font-size="11" font-weight="600" fill="#3b3d42">${x.d.name}${x.silent ? ' · silent ' + x.silentFor + ' min' : ''}</text></g>`; });
     STOPS.forEach((x, i) => { if (t >= T.OUT && t < P.stopT[i].dep) layer += `<circle cx="${x.pt[0]}" cy="${x.pt[1]}" r="4" fill="#fff" stroke="#3b3d42" stroke-width="1.5"/>`; });
     if (t >= T.OUT && t < P.end) { const p = driverPos(t); layer += driverDot(p, true) + `<text x="${(p[0] + 13).toFixed(1)}" y="${(p[1] + 4).toFixed(1)}" font-family="Geist,sans-serif" font-size="11" font-weight="700" fill="#0e0d0d">Tunde</text>`; }
@@ -765,12 +838,55 @@ V.ops = {
     setHTML($v('#ov-alerts'), al.join('') || '<p class="cap" style="margin:0">No alerts.</p>');
     const rows = [['Tunde', t >= T.OUT ? `${P.stopT.filter(s => t >= s.dep).length}/${STOPS.length}` : '0/6', t >= T.OUT && t < P.end ? `${Math.floor((t * 60) % (pingInterval(t) || 5))} s` : '—', phase(t) === 'na' ? '<span class="tag bad">waiting</span>' : t >= P.end ? '<span class="tag">done</span>' : t >= T.OUT ? '<span class="tag ok">on time</span>' : '<span class="tag">loading</span>']]
       .concat(fl.map(x => [x.d.name, `${t >= T.OUT - 8 ? x.done : 0}/${x.d.stops}`, x.silent ? `<span class="fresh-bad">${x.silentFor} min</span>` : t >= T.OUT - 8 && !x.finished ? '4 s' : '—', x.finished ? '<span class="tag">done</span>' : x.silent ? '<span class="tag bad">silent</span>' : x.risk ? '<span class="tag warn">at risk</span>' : t >= T.OUT - 8 ? '<span class="tag ok">on time</span>' : '<span class="tag">loading</span>']));
+    // route plan card
+    $$('#rp-mode button', $('#view')).forEach(b => b.classList.toggle('on', b.dataset.m === S.planMode));
+    const rpTag = $v('#rp-tag');
+    const TAGS = { none: ['', 'Not planned yet'], working: ['warn', 'Planner working'], drafting: ['warn', 'Solver running'], draft: ['amber', 'Draft · planner editing'], pending: ['warn', 'Waiting for sign-off'], published: ['ok', `Published v${pt.version}`] };
+    rpTag.className = 'tag ' + TAGS[ps][0]; rpTag.textContent = TAGS[ps][1];
+    const k = S.planMode === 'manual' ? PLAN_KPI.manual : PLAN_KPI.solver, z = PLAN_KPI.zone;
+    let rp = '';
+    if (ps === 'none') rp = `<p class="cap" style="margin:0">${S.planMode === 'manual' ? `The planning board opens at ${fmt(pt.start)}, pre-filled from today’s zone auto-assignment.` : `The solver runs at batch cut-off (${fmt(pt.start)}).`} Trips leave at ${fmt(DEPART)}.</p>`;
+    else if (ps === 'working') rp = `<p class="cap" style="margin:0 0 8px">The logistics admin is building trips by hand on the board: drag stops between drivers and reorder; windows, capacity and zones are checked as they go. <b>${Math.min(6, Math.floor((t - pt.start) / (pt.publish - pt.start) * 6))} of 6</b> trips ordered.</p>`;
+    else if (ps === 'drafting') rp = '<p class="cap" style="margin:0">The solver is drafting a plan…</p>';
+    const compact = t >= T.OUT;
+    if (compact && ps === 'published') rp += `<p class="cap" style="margin:0">${k.km} km planned (−${Math.round((1 - k.km / z.km) * 100)}% vs zone assignment) · ${k.ontime}% planned on time · ${PLAN_TRIPS.length} trips.</p>`;
+    else if (['draft', 'pending', 'published'].includes(ps)) {
+      rp += `<div class="rows"><div><span>Distance</span><b>${k.km} km <span class="muted">vs ${z.km} zone assignment (−${Math.round((1 - k.km / z.km) * 100)}%)</span></b></div>
+        <div><span>Planned on time</span><b>${k.ontime}% <span class="muted">vs ${z.ontime}%</span></b></div>
+        <div><span>Stops per driver</span><b>${k.spread} <span class="muted">vs ${z.spread}</span></b></div>
+        <div><span>Not placed</span><b>${k.unplaced ? k.unplaced + ' · location unknown, pin requested' : 'none'}</b></div>
+        <div><span>Planner time</span><b>${pt.planner ? pt.planner + ' min' : 'none'}</b></div></div>`;
+      rp += `<table class="t" style="margin-top:8px"><tr><th>Trip</th><th>Stops</th><th>km</th></tr>${PLAN_TRIPS.map(r => `<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${ROUTE_COLORS[r[0]]};margin-right:6px"></span><b>${r[0]}</b></td><td class="mono">${r[1]}</td><td class="mono">${r[2]}</td></tr>`).join('')}</table>`;
+    }
+    if (ps === 'published' && S.planMode === 'manual' && !compact) rp += `<div class="rows"><div><span>Distance</span><b>${k.km} km <span class="muted">vs ${z.km} zone assignment</span></b></div><div><span>Planner time</span><b>${pt.planner} min</b></div></div>`;
+    const acts = [];
+    if (ps === 'draft') acts.push('<button class="btn sm" data-toast="Locked stops never move when the rest is re-optimised">Lock stops</button><button class="btn sm" data-toast="Runs the solver again around locked stops (≤ 30 s)">Re-optimise</button><button class="btn sm primary hl" data-toast="Publishes through ops: assignment and route_sequence in one transaction">Publish</button>');
+    if (ps === 'pending') acts.push(`<button class="btn sm primary hl" data-toast="Signs off and publishes the plan">Approve &amp; publish</button><span class="cap" style="margin:0">Deadline ${fmt(SIGNOFF_DEADLINE)} · if unsigned: keep the previous assignment</span>`);
+    if (ps === 'working') acts.push('<button class="btn sm" data-toast="Suggests the best trip and position for the selected stop">Suggest a slot</button><button class="btn sm primary" data-toast="Publishes through ops">Publish</button>');
+    if (ps === 'published') acts.push(`<span class="cap" style="margin:0">Published ${fmt(pt.publish)} (${pt.label}). ${t < T.OUT ? 'Trips go to drivers at ' + fmt(T.ASSIGNED) + '.' : 'Plan vs actual is tracked for the daily report.'}</span>`);
+    if (acts.length) rp += `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px">${acts.join('')}</div>`;
+    setHTML($v('#rp-body'), rp);
+    // re-route suggestions
+    const rrs = reroutes().map(r => [r, rerouteState(r, t)]).filter(x => x[1]);
+    const pending = rrs.filter(x => x[1] === 'pending').length, rrTag = $v('#rr-tag');
+    rrTag.className = 'tag ' + (pending ? 'warn' : ''); rrTag.textContent = S.rerouteMode === 'off' ? 'Off' : pending ? `${pending} waiting` : S.rerouteMode === 'auto' ? 'Auto within guardrails' : 'Suggest mode';
+    setHTML($v('#rr-body'), S.rerouteMode === 'off' ? '<p class="cap" style="margin:0">Re-routing is off (CFG-29): alerts only, and logistics admins reassign by hand.</p>'
+      : rrs.length ? rrs.slice().reverse().map(([r, s]) => `<div class="msg"><span class="tm">${fmt(r.t)}</span><div><b>${esc(r.text)}</b><div class="muted" style="font-size:12px">${esc(r.trigger)} · ${esc(r.impact)}</div>
+          ${s === 'pending' ? `<div style="display:flex;gap:6px;margin-top:6px"><button class="btn sm primary hl" data-toast="Applies the change; drivers acknowledge it in the app">Accept</button><button class="btn sm" data-toast="Rejected; the reason is recorded">Reject</button>${r.cross ? '<span class="tag">needs approval: between drivers</span>' : ''}</div>`
+            : s === 'withdrawn' ? `<div class="muted" style="font-size:12px;margin-top:4px">${esc(r.withdrawn)}</div>` : `<div style="margin-top:4px"><span class="tag ok">done</span> <span class="muted" style="font-size:12px">${esc(r.decided)}</span></div>`}</div></div>`).join('')
+      : `<p class="cap" style="margin:0">No suggestions yet. Triggers: stops at risk, silent or stranded drivers, customers not available, late additions and road closures. ${S.rerouteMode === 'auto' ? 'Same-driver re-orders apply automatically; moves between drivers need approval.' : 'A logistics admin accepts or rejects each suggestion.'}</p>`);
     setHTML($v('#ov-drivers'), '<tr><th>Driver</th><th>Stops</th><th>Last ping</th><th>Status</th></tr>' + rows.map(r => `<tr><td><b>${r[0]}</b></td><td class="mono">${r[1]}</td><td class="mono">${r[2]}</td><td>${r[3]}</td></tr>`).join(''));
   }
 };
 
 // ── 5. Admin: the settings that shape everything above, changed live ──
 const AUDIT = [];
+function applySetting(k, v) {
+  const old = S[k]; if (String(old) === String(v)) return;
+  S[k] = typeof DEFAULTS[k] === 'number' ? +v : v;
+  AUDIT.unshift({ at: fmt(t), k, from: old, to: S[k] }); buildPlan(); renderJumps(); frame(true);
+  toast('Saved. In production the change reaches the services within 60 s.');
+}
 const SETTINGS_UI = [
   ['N', 'Show the driver when the customer’s stop is within', 'CFG-05 · 1–6 stops', 'range', [1, 6, 1], v => `${v} stop${v == 1 ? '' : 's'}`],
   ['nearbyMin', '“Driver nearby” message when the driver is', 'CFG-09 · 2–20 min', 'range', [2, 20, 1], v => `${v} min away`],
@@ -778,7 +894,10 @@ const SETTINGS_UI = [
   ['etaMode', 'ETA shown to customers', 'CFG-07', 'select', [['range', 'Range'], ['exact', 'Exact time'], ['window', 'Batch window only']]],
   ['etaRange', 'ETA range width', 'CFG-07 · 4–30 min', 'range', [4, 30, 2], v => `± ${v / 2} min`],
   ['contact', 'How customers can contact the driver', 'CFG-06', 'select', [['whatsapp', 'WhatsApp'], ['call', 'Call'], ['both', 'Call and WhatsApp'], ['hidden', 'Hidden (support only)']]],
-  ['waitMin', 'Driver waits when the customer is not available', 'CFG-13 · 0–20 min', 'range', [0, 20, 1], v => `${v} min`]];
+  ['waitMin', 'Driver waits when the customer is not available', 'CFG-13 · 0–20 min', 'range', [0, 20, 1], v => `${v} min`],
+  ['planMode', 'Route planning mode for Batch A', 'CFG-24 · see the Operations view', 'select', [['manual', 'Manual (planning board)'], ['assisted', 'Assisted (solver draft, planner publishes)'], ['automated', 'Automated']]],
+  ['signoff', 'Sign-off for automated plans', 'CFG-25 · deadline 45 min before departure', 'select', [['required', 'Required'], ['review', 'Review window until departure'], ['none', 'None']]],
+  ['rerouteMode', 'Re-routing during the day', 'CFG-29 · guardrails CFG-30', 'select', [['suggest', 'Suggest (admin accepts)'], ['auto', 'Auto within guardrails'], ['off', 'Off (alerts only)']]]];
 V.admin = {
   build(el) {
     el.innerHTML = `<div class="av">
@@ -795,12 +914,7 @@ V.admin = {
     setHTML($v('#av-set'), SETTINGS_UI.map(([k, label, ref, kind, opt, show]) => `<div class="set"><div><b>${label}</b><p>${ref}</p></div><div>${kind === 'range'
       ? `<input type="range" data-k="${k}" min="${opt[0]}" max="${opt[1]}" step="${opt[2]}" value="${S[k]}"><div class="val" data-v="${k}">${show(S[k])}</div>`
       : `<select class="input" data-k="${k}">${opt.map(o => `<option value="${o[0]}" ${S[k] === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`}</div></div>`).join(''));
-    const apply = (k, v) => {
-      const old = S[k]; if (String(old) === String(v)) return;
-      S[k] = typeof DEFAULTS[k] === 'number' ? +v : v;
-      AUDIT.unshift({ at: fmt(t), k, from: old, to: S[k] }); buildPlan(); renderJumps(); frame(true);
-      toast('Saved. In production the tracking-service picks it up within 60 s.');
-    };
+    const apply = applySetting;
     $$('#av-set [data-k]', $('#view')).forEach(inp => {
       inp.oninput = () => { const row = SETTINGS_UI.find(s => s[0] === inp.dataset.k); if (row[5]) $v(`[data-v="${row[0]}"]`).textContent = row[5](inp.value); };
       inp.onchange = () => apply(inp.dataset.k, inp.value);
@@ -813,7 +927,7 @@ V.admin = {
     const me = P.stopT[ME];
     setHTML($v('#av-effect'), [
       ['Customer sees the driver from', P.visibleT ? fmt(P.visibleT) : '—'], ['“Nearby” message sent at', fmt(P.nearbyT)], ['Customer page refresh now', pollInterval(t) ? `every ${pollInterval(t)} s` : 'stopped'],
-      ['ETA shown now', phase(t) === 'pre' ? 'Batch window' : ['delivered', 'missed'].includes(phase(t)) ? '—' : etaText(t)], ['Outcome', me.del ? `Delivered ${fmt(me.del)}` : 'Missed · support reschedules']].map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join(''));
+      ['ETA shown now', phase(t) === 'pre' ? 'Batch window' : ['delivered', 'missed'].includes(phase(t)) ? '—' : etaText(t)], ['Outcome', me.del ? `Delivered ${fmt(me.del)}` : 'Missed · support reschedules'], ['Route plan', planLabel()], ['Re-routing', { suggest: 'suggestions, admin accepts', auto: 'same-driver re-orders automatic; moves between drivers need approval', off: 'off: alerts only' }[S.rerouteMode]]].map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join(''));
     const label = k => (SETTINGS_UI.find(s => s[0] === k) || [k, k])[1];
     setHTML($v('#av-audit'), AUDIT.length ? AUDIT.slice(0, 12).map(a => `<div><span class="mono muted">${a.at}</span> · <b>Admin (you)</b> changed “${esc(label(a.k))}” from <b>${esc(a.from)}</b> to <b>${esc(a.to)}</b></div>`).join('') : '<div class="muted">No changes in this session.</div>');
   }
