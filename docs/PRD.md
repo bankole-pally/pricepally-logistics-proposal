@@ -156,6 +156,7 @@ Priority uses MoSCoW. IDs are stable; mark removed requirements as deprecated. A
 | OD-06 | Languages beyond English: which first, and when? | Product Lead | Not blocking (strings externalised from M1) |
 | OD-07 | Who plans each batch today, how long it takes, and do drivers choose their own stop order? | Product Lead, with Operations | M5 planning |
 | OD-08 | Are vehicle types, capacities and driver shifts recorded anywhere? Otherwise they start as settings | Product Lead, with Operations | M5 planning |
+| OD-09 | How should far-Island stops (over 2 hours by road from Ketu) make Batch A: earlier departures, Island-first rules, Island windows or a cross-dock? | Product Lead, with Operations | M5 planning |
 
 ## Approval
 | Role | Name | Approves | Revision | Date |

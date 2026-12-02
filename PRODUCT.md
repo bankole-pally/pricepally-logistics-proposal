@@ -3,7 +3,7 @@
 Status: Draft | Owner: Product Lead | Version: 0.1 | Last updated: 2026-12-01
 Technical review: Tech Lead, Tech Team Lead | Sponsor: Company Lead
 References: pricepally-logistics-proposal.md (§4.4 milestones, §4.9 settings, §8–§12, §9.6 route planning), BUSINESS.md (OBJ-, DEC-), TECHNICAL.md (API-, CFG-, ADR-)
-<!-- review:focus OD-01, OD-02, OD-03, OD-04, OD-05, OD-06, OD-07, OD-08 -->
+<!-- review:focus OD-01, OD-02, OD-03, OD-04, OD-05, OD-06, OD-07, OD-08, OD-09 -->
 <!-- review:ignore-columns Status -->
 
 ## How this file works
@@ -284,6 +284,7 @@ Cut from whole journeys. Periods are rough and AI-accelerated (proposal §14.5),
 | OD-06 | Languages beyond English: which first, and when? | Strings are externalised from M1 | Product Lead |
 | OD-07 | Who plans each batch today, how long it takes, and do drivers choose their own stop order? | Baseline for OBJ-08 and OBJ-10 (BUSINESS.md) | Product Lead, with Operations |
 | OD-08 | Are vehicle types, capacities and driver shifts recorded anywhere? | Otherwise they start as settings per vehicle type | Product Lead, with Operations |
+| OD-09 | How should far-Island stops make Batch A from Ketu? | Earlier Island departures, Island-first planning rules, Island windows (settings), or an Island cross-dock | Product Lead, with Operations |
 
 ## Approval
 The Product Lead approves feature status and requirements; the Tech Lead and Tech Team Lead confirm feasibility; the Company Lead endorses the scope (BUSINESS.md DEC-02). Verdicts are recorded in the review tool (index.html) and submitted as pull requests to `bankole-pally/pricepally-logistics-proposal` (`docs/reviews/`; see README.md). After approval, the working copies in `docs/` (FEATURES.md, PRD.md, ROADMAP.md) become the source of truth.

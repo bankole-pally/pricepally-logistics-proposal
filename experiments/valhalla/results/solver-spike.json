@@ -1,0 +1,44 @@
+{
+  "generated": "2026-12-02T04:51:25.840Z",
+  "stops": 120,
+  "fleet": 12,
+  "capacity": 14,
+  "detour_median": 1.46,
+  "freeflow_kmh_median": 65.3,
+  "congestion_factor": 3.63,
+  "results": [
+    {
+      "plan": "Zone baseline (one driver per area, nearest-neighbour order)",
+      "drivers": 12,
+      "km": 666.5,
+      "drive_h": 37,
+      "late_stops": 13,
+      "last_return": "15:46",
+      "longest_trip_h": 6.8,
+      "solve": "—",
+      "unassigned": 0
+    },
+    {
+      "plan": "VROOM + heuristic matrix (no routing engine)",
+      "drivers": 12,
+      "km": 781.7,
+      "drive_h": 43.4,
+      "late_stops": 22,
+      "last_return": "14:55",
+      "longest_trip_h": 5.9,
+      "solve": "9565 ms (13.3 s incl. container start)",
+      "unassigned": 0
+    },
+    {
+      "plan": "VROOM + Valhalla matrix",
+      "drivers": 12,
+      "km": 648,
+      "drive_h": 36,
+      "late_stops": 0,
+      "last_return": "13:59",
+      "longest_trip_h": 5,
+      "solve": "13926 ms (16.2 s incl. container start)",
+      "unassigned": 9
+    }
+  ]
+}

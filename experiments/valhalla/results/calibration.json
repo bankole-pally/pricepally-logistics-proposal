@@ -1,0 +1,133 @@
+{
+  "generated": "2026-12-02T04:48:52.847Z",
+  "hub": {
+    "name": "Hub: Ikorodu Road at Ketu (approximate, ~100 m; nearest point on Ikorodu Road/A1 to OSM's Ketu place point)",
+    "lon": 3.386,
+    "lat": 6.598
+  },
+  "stops": 120,
+  "costing": {
+    "auto": {
+      "matrix_ms": 34062,
+      "pairs": 14340,
+      "buckets": [
+        {
+          "pair": "hub → stop",
+          "n": 120,
+          "detour_median": 1.47,
+          "detour_p80": 1.7,
+          "detour_p95": 2.37,
+          "straight_km_median": 14.6,
+          "road_km_median": 19.3,
+          "freeflow_kmh_median": 71.8,
+          "freeflow_min_median": 15.8
+        },
+        {
+          "pair": "same area",
+          "n": 1020,
+          "detour_median": 1.86,
+          "detour_p80": 2.65,
+          "detour_p95": 6.26,
+          "straight_km_median": 1.1,
+          "road_km_median": 2.4,
+          "freeflow_kmh_median": 33.8,
+          "freeflow_min_median": 4.1
+        },
+        {
+          "pair": "nearby areas (≤ 5 km)",
+          "n": 910,
+          "detour_median": 1.64,
+          "detour_p80": 2.08,
+          "detour_p95": 2.55,
+          "straight_km_median": 4,
+          "road_km_median": 6.3,
+          "freeflow_kmh_median": 47.1,
+          "freeflow_min_median": 8
+        },
+        {
+          "pair": "same side, > 5 km",
+          "n": 5290,
+          "detour_median": 1.47,
+          "detour_p80": 1.7,
+          "detour_p95": 2.14,
+          "straight_km_median": 10.6,
+          "road_km_median": 15.5,
+          "freeflow_kmh_median": 61.1,
+          "freeflow_min_median": 15.7
+        },
+        {
+          "pair": "island ↔ mainland",
+          "n": 7000,
+          "detour_median": 1.43,
+          "detour_p80": 1.58,
+          "detour_p95": 1.74,
+          "straight_km_median": 20.8,
+          "road_km_median": 29.5,
+          "freeflow_kmh_median": 72.5,
+          "freeflow_min_median": 24.7
+        }
+      ]
+    },
+    "motorcycle": {
+      "matrix_ms": 36395,
+      "pairs": 14340,
+      "buckets": [
+        {
+          "pair": "hub → stop",
+          "n": 120,
+          "detour_median": 1.48,
+          "detour_p80": 1.7,
+          "detour_p95": 2.37,
+          "straight_km_median": 14.6,
+          "road_km_median": 20,
+          "freeflow_kmh_median": 72.4,
+          "freeflow_min_median": 15.8
+        },
+        {
+          "pair": "same area",
+          "n": 1020,
+          "detour_median": 1.94,
+          "detour_p80": 2.89,
+          "detour_p95": 7.12,
+          "straight_km_median": 1.1,
+          "road_km_median": 2.4,
+          "freeflow_kmh_median": 34,
+          "freeflow_min_median": 4.2
+        },
+        {
+          "pair": "nearby areas (≤ 5 km)",
+          "n": 910,
+          "detour_median": 1.67,
+          "detour_p80": 2.17,
+          "detour_p95": 2.92,
+          "straight_km_median": 4,
+          "road_km_median": 6.4,
+          "freeflow_kmh_median": 47.9,
+          "freeflow_min_median": 8.1
+        },
+        {
+          "pair": "same side, > 5 km",
+          "n": 5290,
+          "detour_median": 1.48,
+          "detour_p80": 1.74,
+          "detour_p95": 2.17,
+          "straight_km_median": 10.6,
+          "road_km_median": 15.6,
+          "freeflow_kmh_median": 61.2,
+          "freeflow_min_median": 15.7
+        },
+        {
+          "pair": "island ↔ mainland",
+          "n": 7000,
+          "detour_median": 1.46,
+          "detour_p80": 1.61,
+          "detour_p95": 1.77,
+          "straight_km_median": 20.8,
+          "road_km_median": 30.2,
+          "freeflow_kmh_median": 72.8,
+          "freeflow_min_median": 24.8
+        }
+      ]
+    }
+  }
+}

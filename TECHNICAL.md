@@ -64,7 +64,7 @@ The Tech Lead and Tech Team Lead jointly own every component. Day to day, the **
 | Partners tracking | `pricepally-partners` gateway | Server/API | NestJS | To confirm (OD-04) | FR-012 |
 | `pp-sim` | `pricepally-tracking/sim` | Tool | TypeScript (Rust load modes if needed), k6 | CI, staging | FR-013 |
 | Map data | `pricepally-tracking/regions` + S3 | Static assets | PMTiles, osmium; Valhalla tiles later | S3 / nginx | FR-003 |
-| Valhalla (deferred) | container | Service | Valhalla | Scenario B instance | FR-004 (only if heuristic misses target) |
+| Valhalla (M5) | container | Service | Valhalla 3.5, region-scoped tiles (Lagos: 54 MB, ~235 MB RAM, measured) | Tracking host (Scenario A or B) | FR-017 (route-planning matrix); FR-004 only if the heuristic misses target |
 | Route planning (M5–M6) | `pricepally-operations-backend` → `src/modules/route-planning` | Server/API (module) | NestJS 10, TypeScript | Ops server | FR-016–FR-021 |
 | Route solver (M5) | container | Service | VROOM behind `RouteSolver` (Rust `vrp` evaluated, ADR-014) | Tracking host (Scenario A or B) | FR-017 |
 | Planning board (M5–M6) | Ops web app | Web client | Same as the fleet map | Existing | FR-016, FR-018, FR-020 |
@@ -201,7 +201,7 @@ Operational policies with several valid options are settings (proposal §4.9).
 | AWS EC2 (small instance, Scenario B) | tracking | Hosting | On-demand or existing m5 Savings Plan | ~$0–25 (1×), ~$100–200 (100×) | Portable Docker images |
 | AWS S3 | tracking page | PMTiles and PoD photos | Existing | Negligible | — |
 | OpenStreetMap / Protomaps builds | map data | Base map | Free (ODbL) | $0 | Attribution required (BR-10) |
-| Valhalla (deferred) | eta | Routing | Open source (MIT) | $0 + host RAM | — |
+| Valhalla (M5) | route planning, eta | Routing and travel-time matrix | Open source (MIT) | $0 + ~250 MB RAM for Lagos | Region-scoped (§5); no Lagos traffic data, so speeds are learned |
 | VROOM (M5) | route planning | Route solver | Open source (BSD-2) | $0 + tens of MB of RAM | Behind `RouteSolver`; Rust `vrp` (Apache-2.0) is the alternative |
 | MapLibre GL | tracking page, fleet map | Map rendering | Open source (BSD) | $0 | — |
 | WhatsApp / SMS providers (existing) | Medusa notifications | Messages | Existing contracts | Per message; the largest variable cost at scale | Channel matrix (CFG-08) limits spend |
@@ -281,7 +281,7 @@ Operational policies with several valid options are settings (proposal §4.9).
 | ADR-002 | TypeScript first (M1, in the ops repo as a separate process), Rust for the hot path (M2+), same contract | Speed now, efficiency at 100×; reversible per component | Proposed |
 | ADR-003 | Adaptive HTTP polling instead of SSE/WebSockets for customers | Meets the 3–6 s target; stateless; works behind `nginx-proxy`; cacheable | Proposed |
 | ADR-004 | Reuse ops Redis/Postgres and Medusa notifications; no new message bus | Lean; a bus returns only at EVO-3+ triggers | Proposed |
-| ADR-005 | Heuristic ETA first; add Valhalla only if p80 error > 10 min | No extra infrastructure until it's proven necessary | Proposed |
+| ADR-005 | Heuristic ETA first, with detour factors by distance band; use Valhalla route distance for ETAs only if p80 error > 10 min | Measured: one global detour factor fails on short hops (median 1.9, p95 6.3 within a neighbourhood); Valhalla's free-flow times don't capture Lagos traffic, so speeds stay learned ([FINDINGS.md](experiments/valhalla/FINDINGS.md)) | Proposed |
 | ADR-006 | Region-scoped PMTiles as static files; no tile server, no paid maps | ₦0 map spend; offline-capable development | Proposed |
 | ADR-007 | Stateless HMAC tracking tokens with audience and expiry, plus a revocation marker | No token table; gift and partner audiences | Proposed |
 | ADR-008 | Operational policies as bounded, audited settings in `pp-settings` | Ops can tune without releases (CFG-) | Proposed |
@@ -290,7 +290,7 @@ Operational policies with several valid options are settings (proposal §4.9).
 | ADR-011 | Tracking page as a route in the existing Next.js storefront | One customer web codebase; shared auth; existing stack | Proposed |
 | ADR-012 | Repository layout: one new `pricepally-tracking` repository (contract, Rust service, `pp-sim`, regions); all other changes in the existing repositories | A monorepo migration isn't justified for one service | Proposed |
 | ADR-013 | Infrastructure as code: Terraform in `pricepally-automation`, reusing the `ec2` module | Already used for the ops and Medusa hosts | Proposed |
-| ADR-014 | Route solver: VROOM (one stateless container) behind a `RouteSolver` interface; the Rust `vrp` solver is evaluated in a Phase 0 spike | Mature, fast and self-hosted at $0; the interface keeps a switch to Rust cheap | Proposed |
+| ADR-014 | Route solver: VROOM (one stateless container) behind a `RouteSolver` interface, fed a **Valhalla** travel-time matrix; the Rust `vrp` solver is evaluated in a Phase 0 spike | Measured: VROOM solved a 120-stop batch in 10–14 s; with a straight-line matrix it planned worse than today's zone assignment, with Valhalla's matrix it had no late stops ([FINDINGS.md](experiments/valhalla/FINDINGS.md)) | Proposed |
 | ADR-015 | Route planning lives in the ops backend; route order is a new `route_sequence` (not `batch_sequence_number`); plans are versioned | Ops stays the authority for assignment (BR-01, BR-11); bag labels don't change | Proposed |
 | ADR-016 | Graduated automation: manual → assisted → automated with sign-off, each step a setting gated by simulation and acceptance rate | Builds trust; reversible without a release | Proposed |
 

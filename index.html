@@ -417,6 +417,8 @@ const DOC_TYPES = {
   features:  { label: 'Features', icon: '🧩', decisions: DEC(['Approve', '✓ Approve'], ['Defer', '↓ Defer', 'Reason for deferral'], ['Modify', '✎ Modify', 'Change to make', 'Additional notes']) },
   prd:       { label: 'Product requirements', icon: '📋', decisions: DEC(['Accept', '✓ Accept'], ['Reject', '✕ Reject', 'Reason for rejection'], ['Modify', '✎ Modify', 'Revised requirement', 'Additional notes']) },
   roadmap:   { label: 'Roadmap', icon: '🗺️', decisions: DEC(['Approve', '✓ Approve'], ['Defer', '↓ Defer', 'Reason for deferral'], ['Rescope', '↔ Rescope', 'Rescoped description', 'New milestone / priority']) },
+  findings:  { label: 'Experiment findings', icon: '🧪', decisions: DEC(['Agree', '✓ Agree'], ['Challenge', '⚠ Challenge', 'What is wrong or missing'], ['Change', '✎ Change', 'Proposed change', 'Additional notes']) },
+  results:   { label: 'Experiment results', icon: '📊', decisions: DEC(['Accept', '✓ Accept'], ['Flag', '⚠ Flag', 'Issue'], ['Modify', '✎ Modify', 'Notes / changes']) },
   general:   { label: 'Document', icon: '📄', decisions: DEC(['Accept', '✓ Accept'], ['Flag', '⚠ Flag', 'Issue'], ['Modify', '✎ Modify', 'Notes / changes']) },
   review:    { label: 'Saved review', icon: '📝', decisions: [] }
 };
@@ -425,16 +427,21 @@ const KIND_LABELS = { row: 'ROW', list: 'ITEM', check: 'CHECK', text: 'TEXT', he
 
 // Display order and groups.
 const DOC_ORDER = ['pricepally-logistics-proposal.md', 'business.md', 'product.md', 'technical.md',
-  'docs/features.md', 'docs/prd.md', 'docs/technical.md', 'docs/roadmap.md'];
+  'docs/features.md', 'docs/prd.md', 'docs/technical.md', 'docs/roadmap.md',
+  'experiments/valhalla/findings.md', 'experiments/valhalla/results/calibration.md', 'experiments/valhalla/results/solver-spike.md',
+  'experiments/valhalla/results/solver-spike-fleet14.md', 'experiments/valhalla/results/isochrones.md'];
 const GROUPS = [
   { key: 'proposal', label: 'Proposal' },
   { key: 'breakdown', label: 'Proposal breakdown' },
   { key: 'docs', label: 'Project docs (docs/)' },
+  { key: 'experiments', label: 'Experiments (experiments/)' },
   { key: 'reviews', label: 'Saved reviews (docs/reviews/)' }
 ];
 // Files tried when the page is served over http(s) without a bundle.
 const KNOWN_FILES = ['pricepally-logistics-proposal.md', 'BUSINESS.md', 'PRODUCT.md', 'TECHNICAL.md',
-  'docs/FEATURES.md', 'docs/PRD.md', 'docs/TECHNICAL.md', 'docs/ROADMAP.md'];
+  'docs/FEATURES.md', 'docs/PRD.md', 'docs/TECHNICAL.md', 'docs/ROADMAP.md',
+  'experiments/valhalla/FINDINGS.md', 'experiments/valhalla/results/calibration.md', 'experiments/valhalla/results/solver-spike.md',
+  'experiments/valhalla/results/solver-spike-fleet14.md', 'experiments/valhalla/results/isochrones.md'];
 // GitHub repository that receives reviews as pull requests. On GitHub Pages
 // (https://<owner>.github.io/<repo>/) it is read from the address; otherwise the default below.
 const REPO = (() => {
@@ -456,12 +463,14 @@ function reviewPrUrl(fileName, md) {
 function groupOf(path) {
   if (/^docs\/reviews\//i.test(path)) return 'reviews';
   if (/^docs\//i.test(path)) return 'docs';
+  if (/^experiments\//i.test(path)) return 'experiments';
   if (/proposal/i.test(path)) return 'proposal';
   return 'breakdown';
 }
 function typeOf(path) {
   if (/^docs\/reviews\//i.test(path)) return 'review';
   const base = path.split('/').pop().toLowerCase();
+  if (/^experiments\//i.test(path)) return base === 'findings.md' ? 'findings' : 'results';
   if (base.includes('proposal')) return 'proposal';
   return { 'business.md': 'business', 'product.md': 'product', 'technical.md': 'technical', 'features.md': 'features',
     'prd.md': 'prd', 'roadmap.md': 'roadmap' }[base] || 'general';

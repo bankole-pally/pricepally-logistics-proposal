@@ -5,8 +5,9 @@
 //   node build-bundle.mjs           build once
 //   node build-bundle.mjs --watch   rebuild whenever a document changes
 //
-// Included: *.md in this folder (except README.md), docs/*.md and docs/reviews/*.md (saved reviews,
-// used to show only what changed since an earlier accepted review).
+// Included: *.md in this folder, docs/, docs/reviews/ (saved reviews) and experiments/valhalla/ (+ results/),
+// except README.md files. Saved reviews are used to show only what changed since an earlier
+// accepted review.
 // When index.html is served over http(s), it also re-reads the live files itself.
 
 import { readdirSync, readFileSync, writeFileSync, existsSync, watch } from 'node:fs';
@@ -14,7 +15,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const DIRS = ['', 'docs', 'docs/reviews'];
+const DIRS = ['', 'docs', 'docs/reviews', 'experiments/valhalla', 'experiments/valhalla/results'];
 const OUT = join(root, 'docs-bundle.js');
 
 function collect() {
@@ -24,7 +25,7 @@ function collect() {
     if (!existsSync(abs)) continue;
     for (const name of readdirSync(abs, { withFileTypes: true })) {
       if (!name.isFile() || !/\.(md|markdown)$/i.test(name.name)) continue;
-      if (!dir && /^readme\.md$/i.test(name.name)) continue;   // repository README, not a review document
+      if (/^readme\.md$/i.test(name.name)) continue;   // READMEs explain how to run things; they aren't review documents
       const path = dir ? dir + '/' + name.name : name.name;
       files.push({ path, text: readFileSync(join(abs, name.name), 'utf8') });
     }

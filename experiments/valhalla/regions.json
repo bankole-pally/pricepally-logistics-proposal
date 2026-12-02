@@ -1,0 +1,151 @@
+{
+  "_note": "Bounding boxes (min lon, min lat, max lon, max lat) for the regions Pricepally serves, generous on purpose. Replace with the real region polygons when regions/ exists (proposal §5).",
+  "regions": {
+    "lagos": [
+      2.7,
+      6.36,
+      4.1,
+      6.85
+    ],
+    "fct": [
+      6.75,
+      8.4,
+      7.65,
+      9.35
+    ],
+    "port-harcourt": [
+      6.85,
+      4.7,
+      7.15,
+      4.95
+    ],
+    "ibadan": [
+      3.75,
+      7.25,
+      4.05,
+      7.55
+    ],
+    "lagos-island-dev": [
+      3.37,
+      6.4,
+      3.62,
+      6.48
+    ]
+  },
+  "hub": {
+    "name": "Hub: Ikorodu Road at Ketu (approximate, ~100 m; nearest point on Ikorodu Road/A1 to OSM's Ketu place point)",
+    "lon": 3.386,
+    "lat": 6.598
+  },
+  "areas": {
+    "_note": "Approximate boxes for well-known Lagos neighbourhoods, used to place synthetic stops. No customer data.",
+    "Lekki Phase 1": {
+      "box": [
+        3.462,
+        6.432,
+        3.49,
+        6.45
+      ],
+      "side": "island"
+    },
+    "Victoria Island": {
+      "box": [
+        3.412,
+        6.424,
+        3.44,
+        6.436
+      ],
+      "side": "island"
+    },
+    "Ikoyi": {
+      "box": [
+        3.428,
+        6.444,
+        3.45,
+        6.46
+      ],
+      "side": "island"
+    },
+    "Lekki (Chevron)": {
+      "box": [
+        3.51,
+        6.432,
+        3.54,
+        6.448
+      ],
+      "side": "island"
+    },
+    "Ajah": {
+      "box": [
+        3.56,
+        6.462,
+        3.59,
+        6.478
+      ],
+      "side": "island"
+    },
+    "Yaba": {
+      "box": [
+        3.37,
+        6.5,
+        3.392,
+        6.52
+      ],
+      "side": "mainland"
+    },
+    "Surulere": {
+      "box": [
+        3.343,
+        6.49,
+        3.368,
+        6.508
+      ],
+      "side": "mainland"
+    },
+    "Gbagada": {
+      "box": [
+        3.382,
+        6.548,
+        3.4,
+        6.566
+      ],
+      "side": "mainland"
+    },
+    "Ikeja GRA": {
+      "box": [
+        3.338,
+        6.575,
+        3.36,
+        6.595
+      ],
+      "side": "mainland"
+    },
+    "Magodo": {
+      "box": [
+        3.372,
+        6.612,
+        3.392,
+        6.628
+      ],
+      "side": "mainland"
+    },
+    "Ogba": {
+      "box": [
+        3.32,
+        6.62,
+        3.342,
+        6.638
+      ],
+      "side": "mainland"
+    },
+    "Festac": {
+      "box": [
+        3.276,
+        6.462,
+        3.3,
+        6.478
+      ],
+      "side": "mainland"
+    }
+  }
+}

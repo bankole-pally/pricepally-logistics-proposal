@@ -1,0 +1,31 @@
+# Local Valhalla for the experiments (and later the optional dev service in pricepally-tracking).
+# Serves one region at a time: set REGION to a file in data/ without .osm.pbf (default: lagos).
+#
+#   REGION=lagos docker compose up -d      # first start builds the tiles (minutes), later starts are instant
+#   curl http://127.0.0.1:18002/status
+# A unique project name, so Compose never confuses this with another project in a folder called "valhalla".
+name: pp-valhalla-experiments
+services:
+  valhalla:
+    image: ghcr.io/nilsnolde/docker-valhalla/valhalla:latest
+    container_name: pp-valhalla-${REGION:-lagos}
+    ports:
+      - "127.0.0.1:18002:8002"
+    volumes:
+      - ./data/${REGION:-lagos}.osm.pbf:/custom_files/${REGION:-lagos}.osm.pbf:ro
+      # Tiles live in a Docker volume, not a Windows folder: the tile build does lots of small random
+      # reads and writes, which are very slow through Docker Desktop's Windows file sharing.
+      - tiles:/custom_files
+    environment:
+      - tile_urls=
+      - use_tiles_ignore_pbf=True
+      - build_elevation=False
+      - build_admins=True
+      - build_time_zones=True
+      - build_transit=False
+      - server_threads=4
+    restart: "no"
+
+volumes:
+  tiles:
+    name: pp-valhalla-tiles-${REGION:-lagos}

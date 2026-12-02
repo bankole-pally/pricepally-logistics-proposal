@@ -3,7 +3,7 @@
 Status: Draft | Sponsor: Company Lead | Version: 0.1 | Last updated: 2026-12-01
 Product: Product Lead | Technical: Tech Lead, Tech Team Lead
 References: pricepally-logistics-proposal.md (full proposal), PRODUCT.md (users U-, journeys J-, features FT-, requirements FR-), TECHNICAL.md (components, ADR-)
-<!-- review:focus DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, OD-01, OD-02, OD-03, OD-04, OD-05 -->
+<!-- review:focus DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, OD-01, OD-02, OD-03, OD-04, OD-05, OD-06 -->
 
 ## How this file works
 This is the business view of the proposal, for decision makers. It summarises the proposal's §0–§1, §3.5, §6 and §17; the full reasoning lives there.
@@ -190,7 +190,7 @@ Proposal §17. Each stage starts only when its trigger is met.
 | RISK-10 | Scope creep into a full logistics suite | Medium | Medium | Lean scope with triggers; MVP priority table |
 | RISK-11 | Dependency delays (drivers-app release, partners API merge) | Medium | Medium | M1 needs neither; feature flags |
 | RISK-12 | OSM map gaps in estates | Medium | Low | Learned delivery points; contribute fixes to OSM |
-| RISK-13 | Bad delivery locations produce bad routes | High | Medium | Pin-drop, learned delivery points; unplaceable stops listed with a reason |
+| RISK-13 | Bad delivery locations produce bad routes | High | Medium | Pin-drop, learned delivery points; unplaceable stops listed with a reason. A local test found 4% of synthetic points on unconnected or gated roads |
 | RISK-14 | Planners or drivers don't trust automated plans | Medium | High | Graduated rollout (manual → assisted → automated with sign-off); KPIs against today's assignment; locks; adherence reports |
 | RISK-15 | Re-routing churn confuses drivers | Medium | Medium | Freeze window, re-route cap, minimum benefit, driver acknowledgement, approval for moves between drivers |
 
@@ -212,6 +212,7 @@ Proposal §17. Each stage starts only when its trigger is met.
 | OD-03 | Legal review of NIPOST courier licensing before any delivery-as-a-service offer | Company Lead |
 | OD-04 | Where do "where is my order?" contacts arrive today, and can they be tagged from M0? | Product Lead, with customer experience |
 | OD-05 | Who plans each batch today, how long does it take, and do drivers choose their own stop order? (sets OBJ-08 and OBJ-10 baselines) | Product Lead, with Operations |
+| OD-06 | How should far-Island stops (Lekki/Chevron, Ajah: over 2 hours by road from Ketu) make Batch A? Earlier Island departures, Island-first rules, Island windows, or an Island cross-dock | Product Lead, with Operations; cross-dock: Company Lead |
 
 ## Approval
 Each approver records a verdict in the review tool (index.html) and submits the exported review as a pull request to `bankole-pally/pricepally-logistics-proposal`, which adds it to `docs/reviews/` (see README.md).

@@ -93,7 +93,7 @@ There is **one new service**, ₦0 map-API spend, and **no new infrastructure up
   |---|---|---|
   | **New (essential)** | **tracking-service**: driver location ingest, latest-position cache, ETA, "driver nearby" detection, public tracking snapshot endpoint | **1 deployable.** Phase 1 in **TypeScript** (inside the ops backend repo, run as its own process). From Phase 2 the hot path is in **Rust (recommended)** (§4.6) |
   | **New (essential, files only)** | **Region-scoped map tiles** (PMTiles), served as static files from existing nginx / S3 | No server |
-  | **New (deferred until needed)** | **Routing engine** (Valhalla, one container, region-scoped) for road-accurate ETA | Added in Phase 2 if heuristic ETA misses its target |
+  | **New (Phase 4)** | **Routing engine** (Valhalla, one container, region-scoped) | Provides the travel-time matrix for route planning (§9.6): measured locally, a solver needs it. Also used for ETAs only if the heuristic misses its target |
   | **New (Phase 4)** | **Route solver** (VROOM, one stateless container) called by a new `route-planning` module in the ops backend | Manual planning needs no solver; assisted and automated planning and re-routing use it (§9.6) |
   | **Reused** | Ops backend (milestones, assignment, proof of delivery, auth), ops Postgres + Redis, Medusa (notifications, tracking-link signing, Nominatim reverse-geocode), storefront (tracking page), ops web app (live map), Medusa admin (support widget), drivers app | Existing |
 - **No new message bus, database server, cache server, standalone console or observability stack.**
@@ -245,7 +245,7 @@ None of these describes Pricepally today.
 | Scope creep into a full logistics suite | Medium | Medium | Lean scope with triggers (§4.1, §17.4), MVP table (§9.1) |
 | Dependency delays (drivers-app releases, partners API merge) | Medium | Medium | Phase 1 needs neither; feature flags per region and per partner |
 | OSM map gaps in estates | Medium | Low | Learned delivery points; contribute fixes back to OSM |
-| Bad delivery locations produce bad routes | High | Medium | Pin-drop, learned delivery points; the solver lists stops it can't place with the reason instead of guessing (§9.6) |
+| Bad delivery locations produce bad routes | High | Medium | Pin-drop, learned delivery points; the solver lists stops it can't place with the reason instead of guessing (§9.6). In a local test, 4% of synthetic points landed on unconnected or gated roads ([experiments/valhalla/FINDINGS.md](experiments/valhalla/FINDINGS.md)) |
 | Planners or drivers don't trust automated plans | Medium | High | Graduated rollout (manual → assisted → automated with sign-off), KPIs shown against today's assignment, locks, adherence reports (§9.6) |
 | Re-routing churn confuses drivers | Medium | Medium | Freeze window, cap on re-routes per hour, minimum benefit, driver acknowledgement, cross-driver moves need approval (§9.6) |
 
@@ -422,7 +422,7 @@ flowchart LR
 | **Storage** | **Yes** | **Ops Redis** (hot state) + **ops Postgres** (`tracking` schema, downsampled history) | — |
 | **Notifications** | **Yes** | **Existing Medusa modules** | — |
 | **Driver auth** | **Yes** | **Existing ops token** | — |
-| **Routing engine** | Deferred | **Valhalla**, 1 container, region-scoped (<1 GB RAM), auto + motorcycle | Phase 1 uses a **heuristic ETA** (§4.5). Add Valhalla only if the ETA error target is missed |
+| **Routing engine** | Phase 4 (route planning) | **Valhalla**, 1 container, region-scoped (measured for Lagos: 54 MB of tiles, ~235 MB RAM), auto + motorcycle | Needed for the route-planning matrix: a solver fed straight-line estimates planned worse than today's zone assignment ([experiments/valhalla/FINDINGS.md](experiments/valhalla/FINDINGS.md)). ETAs stay heuristic (§4.5) |
 | **Route solver** | Phase 4 | **VROOM**, 1 stateless container, behind a `RouteSolver` interface; called by the ops backend's `route-planning` module | Rust `vrp` solver evaluated in the Phase 0 spike. Manual planning works without it (§9.6) |
 | **Geocoding** | No (exists) | Existing `geography` → Nominatim | Self-host Nominatim only if public-instance limits are hit (reverse geocode volume is low) |
 
@@ -511,11 +511,13 @@ Before dispatch, the page shows the **promised window** (`pp_delivery_date` + ba
 - **Phase 1–2 heuristic (no extra infrastructure):**
   `ETA = Σ over remaining stops before this one (haversine × detour factor ÷ speed(zone, hour, weekday) + service time per stop)`.
   - The detour factor and speeds are learned nightly from `tracking.stop_result` + `location_sample`.
+  - **Detour factors by distance band, not one global value.** Measured locally on Lagos roads ([experiments/valhalla/FINDINGS.md](experiments/valhalla/FINDINGS.md)), road ÷ straight-line distance is ~1.45 for long trips and lagoon crossings, but 1.9 (median) to 6.3 (p95) within a neighbourhood, because of one-ways, estate gates and missing links. Start with bands (≤ 2 km, 2–5 km, > 5 km, lagoon crossing), then learn them per zone. Short hops matter most: they drive "driver nearby" and the next-stop ETA.
   - The speed table starts with defaults (e.g. 18 km/h Lagos daytime, motorcycle 25 km/h).
   - **Service time per stop uses data already on each order:** `base + per_floor × carriage_config_floor + per_kg_band(weight_total_grams)`, plus extra time for gifts (handover) and premium handling if measured. The coefficients are learned from `stop_result`.
   - **Before dispatch**, the estimated dispatch time uses the batch departure plus a floor-processing allowance that grows with extra-service lines (cleaning, cutting) (§12).
 - **Target:** p80 absolute error ≤ 10 min for the next stop, measured in sim and in the pilot.
 - **If the target is missed:** add **one Valhalla container** (region-scoped, §5). tracking-service calls it **once per driver per minute** or on route deviation, never per poll, and interpolates in between. Cache by (origin cell, destination cell, 15-min bucket).
+- **What Valhalla does and doesn't add** (measured): its default speeds are free-flow (median ~65 km/h on Lagos roads, ~3.6× the 18 km/h daytime assumption), so it improves **geometry**, not speed; speeds stay learned from `stop_result`. Valhalla arrives in Phase 4 anyway for route planning (§9.6), so the ETA can use its route distance for the final approach at no extra infrastructure cost.
 
 ### 4.6 Language strategy: TypeScript first, then Rust (recommended)
 
@@ -736,13 +738,15 @@ pmtiles extract https://build.protomaps.com/<YYYYMMDD>.pmtiles build/lagos.pmtil
 - Upload the `.pmtiles` files to the existing S3 bucket (or an nginx static path).
 - The tracking page loads only its order's region file, with long cache headers. Refresh monthly or quarterly; roads in served areas change slowly.
 
-**Routing graph (only when Valhalla is added):**
+**Routing graph (Phase 4, for route planning; §9.6):**
 
 ```bash
 osmium extract -p regions/lagos.geojson nigeria-latest.osm.pbf -o build/lagos.osm.pbf   # repeat per region
 osmium merge build/*.osm.pbf -o build/service-area.osm.pbf
 valhalla_build_tiles -c valhalla.json build/service-area.osm.pbf                         # minutes; <1 GB RAM to serve
 ```
+
+**Measured locally** ([experiments/valhalla/FINDINGS.md](experiments/valhalla/FINDINGS.md)): the Nigeria extract is 719 MB; the Lagos clip 78 MB and all four served regions 137 MB (19%). Routing tiles are 54 MB for Lagos and 113 MB for all four regions; Valhalla serves all four in ~245 MB of RAM, and a build takes 11–14 minutes. On Windows development machines, keep the tiles in a Docker volume: a bind-mounted folder stalled the build.
 
 **Benefits of clipping:**
 - Tiny artifacts.
@@ -1097,7 +1101,7 @@ Many Nigerian drivers use **Tecno, Infinix and itel** phones (HiOS / XOS / itelO
 - **Stops:** the delivery point (pin-drop, learned delivery point or geocoded address; low-confidence points are flagged), the batch window (A–D), service time (learned: base + floors + weight; carry-to-floor), priority (premium, gifts, carried-over orders) and ready time (bag passed QC).
 - **Drivers and vehicles:** who is on shift, vehicle type (bike, car, van) and capacity (bags and kg), start at the hub, maximum stops and trip duration, zone skills (each driver's zone mappings, as a hard or soft constraint), and LGAs where motorcycles are restricted.
 - **Objective** (weights are a setting): on time first, then less driving time and distance, then a fair balance across drivers. When re-planning, it also minimises changes from the published plan.
-- **Travel times:** a matrix from straight-line distance × a learned detour factor per zone and hour band, so **no routing engine is needed**. When Valhalla is added for ETAs (§4.5), its time matrix replaces the estimate through the same switch.
+- **Travel times:** a road-network matrix from **Valhalla** (region-scoped, §5). Measured locally ([experiments/valhalla/FINDINGS.md](experiments/valhalla/FINDINGS.md)): a solver fed straight-line × detour estimates produced a plan **17% longer than today's zone assignment, with more late stops**, while Valhalla's matrix gave **no late stops and drivers back about two hours earlier**. Valhalla has no Lagos traffic data, so times use its road distances at learned Lagos speeds. Manual mode's live validation can use the heuristic.
 
 **Output:** trips (driver, ordered stops, planned arrival per stop, km, duration, load), stops that couldn't be placed (with the reason: no capacity, outside every driver's zones, window impossible, location unknown) and KPIs against the current assignment: km, planned on-time %, stops per driver and spread.
 
@@ -1125,7 +1129,7 @@ Many Nigerian drivers use **Tecno, Infinix and itel** phones (HiOS / XOS / itelO
 |---|---|---|
 | **Route planning** (plans, versions, sign-off, publish, re-route suggestions, audit) | **Ops backend**, new `route-planning` module (TypeScript) | Assignment authority stays in ops; uses the existing ops token and roles (new permissions `routes.plan` and `routes.approve`) |
 | **Route solver** | **VROOM** (BSD-2, one stateless container, tens of MB of RAM; solves a batch of ~300 stops and 40 drivers in seconds) behind a `RouteSolver` interface | The Rust **`vrp`** solver (Apache-2.0) is evaluated against it in the Phase 0 spike (ADR). Not needed for Manual mode. Runs on the tracking host (Scenario A or B) |
-| **Travel-time matrix** | tracking-service (`/v1/internal/matrix`) | Heuristic now; Valhalla's matrix later, through the same ETA engine switch |
+| **Travel-time matrix** | **Valhalla** (`sources_to_targets`), served through the tracking-service (`/v1/internal/matrix`) | Road distance × learned Lagos speeds; the straight-line heuristic only for manual-mode validation. A 120-stop matrix takes ~35 s locally; cache it per batch |
 | **Planning board and re-route queue** | **Ops web app**, next to the fleet map | Map + driver columns, drag and drop, locks, version compare, sign-off queue, one-click accept or reject |
 | **Ordered route, acknowledgement, vehicle issue** | **Drivers app** | Small additions to the existing trip screen |
 | **Planning and re-routing settings** | Medusa `pp-settings` (`tracking planning` group), admin page | Bounded, audited, schedulable like every other setting (§4.9) |
@@ -1372,7 +1376,7 @@ ops web app / drivers app            # + map view, planning board / + location r
 | **1. Milestone tracking (no map), TypeScript** | 2–3 wks | TS tracking process in the ops backend repo; token signing (buyer + recipient audiences) + tracking link in existing messages; gift notification policy (§11.3); snapshot endpoint (milestones + promised window); storefront tracking page (timeline); support widget (timeline); **`tracking` object in partner order responses via the partners gateway**; Grafana dashboard for tracking | Staging synthetic day correct end to end; internal staff pilot in production |
 | **2. Live location + ETA, Rust** | 3–5 wks | **Rust tracking-service** (same contract) takes over `/v1/driver/*`, then `/v1/track/*` via nginx route switch; driver location ingest + demand-driven intervals; drivers-app background location (+ gift flag, carry-to-floor shown); live map (MapLibre + PMTiles); heuristic ETA (incl. floor/weight service time); PoD push to gift buyers; "driver nearby" notification; ops-app fleet map; `pp-sim` fleet + viewers modes; 10× load run | Position age p95 ≤ 6 s when near; ETA p80 error ≤ 10 min in sim; pilot: 5 drivers in one Lagos zone |
 | **3. Hardening** | 2–3 wks | PoD photo on tracking page; breadcrumb replay; at-risk list; delivery SLA report; **add Valhalla only if the ETA target is missed in the pilot**; 100× load run | All Lagos drivers live; then FCT, PH, Ibadan |
-| **4. Route planning** | 3–4 wks | `route-planning` module and plan tables in the ops backend; planning board in the ops web app (manual mode, live validation); VROOM solver container behind `RouteSolver`; assisted mode (locks, re-optimise, compare); automated mode with sign-off, deadline and fallback; publish through ops (`route_sequence`); ordered route in the drivers app; `pp-sim` planning comparisons | Solver plans beat zone auto-assignment in `pp-sim` (km, on-time); a shadow week with planners; then assisted mode live in Lagos |
+| **4. Route planning** | 3–4 wks | `route-planning` module and plan tables in the ops backend; planning board in the ops web app (manual mode, live validation); VROOM solver container behind `RouteSolver` and a region-scoped Valhalla container for the travel-time matrix; assisted mode (locks, re-optimise, compare); automated mode with sign-off, deadline and fallback; publish through ops (`route_sequence`); ordered route in the drivers app; `pp-sim` planning comparisons | Solver plans beat zone auto-assignment in `pp-sim` (km, on-time); a shadow week with planners; then assisted mode live in Lagos |
 | **5. Live re-routing** | 2–4 wks | Triggers from tracking (at risk, silent, not available, late additions, closures); suggestions with ETA and km impact; one-click accept; auto within guardrails; route-update acknowledgement; vehicle-issue button; planned vs actual report | Re-route suggestions within 60 s in `pp-sim` chaos runs; guardrails hold; pilot in one Lagos zone |
 | **Later** | as needed | Items from the "optional / later" list (§9) | Each has its own trigger |
 
@@ -1682,6 +1686,7 @@ Several components removed in §4.1 come back **only** when a stage needs them:
 20. **Planning baseline:** who plans each batch today, how long it takes, and do drivers choose their own stop order? This sets the planner-time and adherence baselines (§9.6). *Decided by: Product Lead, with Operations.*
 21. **Route solver:** VROOM (mature, C++, one container) or the Rust `vrp` solver, decided by a Phase 0 spike on production-shaped batches (§9.6). *Decided by: Tech Lead, Tech Team Lead.*
 22. **Vehicle and shift data:** are vehicle types, capacities and driver shifts recorded anywhere today? If not, they start as settings per vehicle type (§4.9). *Decided by: Product Lead, with Operations.*
+23. **Far-Island stops from Ketu:** at Lagos daytime speeds, the Lekki/Chevron corridor and Ajah are more than 2 hours by road from the hub, and in a local solver test 7–9 of 120 synthetic Batch A stops couldn't be reached by 12:00 even with more drivers ([experiments/valhalla/FINDINGS.md](experiments/valhalla/FINDINGS.md)). Options: earlier Island departures, Island-first planning rules, Island-specific windows, or an Island cross-dock (§17, stage 1). Calibrate with real departure-time data first. *Decided by: Product Lead, with Operations; cross-dock: Company Lead.*
 
 ---
 
