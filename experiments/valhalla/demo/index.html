@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Valhalla demo · Lagos</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e0d0d'/%3E%3Ctext x='16' y='22' font-size='18' font-family='sans-serif' font-weight='800' text-anchor='middle' fill='%23fab814'%3EV%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+:root{--amber:#fab814;--orange:#fc6a05;--ink:#0e0d0d;--panel:#12110e;--panel2:#1b1914;--line:#2c2820;--text:#f5efe0;--muted:#9a917c;--green:#6fbf6f;--red:#ff5c78;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--panel);color:var(--text)}
+#app{display:grid;grid-template-columns:360px 1fr;height:100%}
+#panel{overflow:auto;padding:16px 16px 24px;border-right:1px solid var(--line)}
+#map{height:100%}
+h1{font-size:17px;margin:0 0 2px}
+.sub{color:var(--muted);font-size:12.5px;margin:0 0 12px}
+.status{font:12px var(--mono);color:var(--muted);display:flex;align-items:center;gap:6px;margin-bottom:12px}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.status.ok i{background:var(--green)}.status.bad i{background:var(--red)}
+.seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:3px;gap:2px;margin-bottom:10px}
+.seg button{flex:1;border:0;background:transparent;color:var(--muted);padding:7px 6px;border-radius:6px;font:600 12.5px system-ui,sans-serif;cursor:pointer}
+.seg button.on{background:var(--amber);color:var(--ink)}
+.row{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12.5px;color:var(--muted)}
+.row input{width:64px;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:5px 7px;font:13px var(--mono)}
+.help{font-size:12.5px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:12px}
+.help b{color:var(--text)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:13px;margin:8px 0}
+.kv span{color:var(--muted)}.kv b{text-align:right;font-family:var(--mono);font-weight:600}
+.big{font:700 22px var(--mono);color:var(--amber)}
+.note{font-size:12px;color:var(--muted);margin:8px 0}
+.warn{color:var(--red)}.good{color:var(--green)}
+ol.steps{margin:6px 0 0;padding-left:20px;font-size:12.5px;color:var(--muted)}
+ol.steps li{margin:3px 0}
+.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:6px;padding:6px 10px;font:600 12.5px system-ui,sans-serif;cursor:pointer}
+.btn.primary{background:var(--amber);border-color:var(--amber);color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--muted);margin:6px 0}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px;background:var(--c)}
+.pin{min-width:24px;height:24px;padding:0 5px;border-radius:12px;background:var(--c,var(--orange));border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);display:grid;place-items:center;cursor:pointer}
+.pin b{font:700 11.5px system-ui,sans-serif;color:#fff}
+.hub{width:22px;height:22px;border-radius:5px;background:var(--ink);border:2px solid var(--amber);color:var(--amber);font:800 12px system-ui,sans-serif;display:grid;place-items:center}
+.err{color:var(--red);font-size:12.5px;margin:8px 0}
+code{font-family:var(--mono);font-size:12px;background:var(--panel2);padding:1px 4px;border-radius:3px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="panel">
+    <h1>Valhalla demo · Lagos</h1>
+    <p class="sub">Local routing on OpenStreetMap data, clipped to Lagos. Basemap © OpenStreetMap contributors · OpenFreeMap.</p>
+    <div class="status" id="status"><i></i><span>Checking Valhalla…</span></div>
+    <div class="seg" id="modes">
+      <button data-m="route">Route</button><button data-m="reach">Reach</button><button data-m="trip">Trip</button><button data-m="inspect">Inspect</button>
+    </div>
+    <div class="seg" id="vehicles"><button data-v="auto">Car</button><button data-v="motorcycle">Motorcycle</button></div>
+    <div class="row">Lagos daytime speed <input id="speed" type="number" min="5" max="60" value="18"> km/h <span title="Valhalla has no Lagos traffic data; its own times are free-flow">ⓘ</span></div>
+    <div id="help" class="help"></div>
+    <div id="out"></div>
+  </div>
+  <div id="map"></div>
+</div>
+<script>
+// ── helpers ──
+const $ = s => document.querySelector(s);
+const state = { mode: 'route', costing: 'auto', speed: 18, hub: null, a: null, b: null, reachAt: null, stops: [], markers: [] };
+async function api(path, body) {
+  const r = await fetch('/valhalla/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || j.status_message || JSON.stringify(j).slice(0, 200));
+  return j;
+}
+function decode(str, precision = 6) {           // Valhalla polyline6 → [[lon, lat], ...]
+  let i = 0, lat = 0, lon = 0; const out = [], f = Math.pow(10, precision);
+  while (i < str.length) {
+    for (const k of [0, 1]) {
+      let b, shift = 0, res = 0;
+      do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+      const d = res & 1 ? ~(res >> 1) : res >> 1;
+      if (k === 0) lat += d; else lon += d;
+    }
+    out.push([lon / f, lat / f]);
+  }
+  return out;
+}
+const km = (a, b) => { const R = 6371, t = Math.PI / 180, dLat = (b.lat - a.lat) * t, dLon = (b.lon - a.lon) * t; return 2 * R * Math.asin(Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * t) * Math.cos(b.lat * t) * Math.sin(dLon / 2) ** 2)); };
+const mins = (kmv) => Math.round(kmv / state.speed * 60);
+const fmtMin = m => m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`;
+const ll = p => ({ lat: p.lat, lon: p.lon });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function out(html) { $('#out').innerHTML = html; }
+function fail(e) { out(`<p class="err">${esc(e.message || e)}</p>`); }
+
+// ── map ──
+const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', center: [3.40, 6.52], zoom: 10.6, attributionControl: { compact: true } });
+map.addControl(new maplibregl.NavigationControl(), 'top-right');
+map.on('error', e => { if (String(e.error && e.error.message).includes('styles/liberty')) map.setStyle({ version: 8, sources: { osm: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, attribution: '© OpenStreetMap contributors' } }, layers: [{ id: 'osm', type: 'raster', source: 'osm' }] }); });
+const EMPTY = { type: 'FeatureCollection', features: [] };
+function setData(id, data) { const s = map.getSource(id); if (s) s.setData(data); }
+function addLayers() {
+  map.addSource('reach', { type: 'geojson', data: EMPTY });
+  map.addLayer({ id: 'reach-fill', type: 'fill', source: 'reach', paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.22 } });
+  map.addLayer({ id: 'reach-line', type: 'line', source: 'reach', paint: { 'line-color': ['get', 'color'], 'line-width': 1.6 } });
+  map.addSource('straight', { type: 'geojson', data: EMPTY });
+  map.addLayer({ id: 'straight', type: 'line', source: 'straight', paint: { 'line-color': '#555', 'line-width': 2, 'line-dasharray': [2, 2] } });
+  map.addSource('route', { type: 'geojson', data: EMPTY });
+  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8 } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['coalesce', ['get', 'color'], '#fc6a05'], 'line-width': 5 } });
+  map.addSource('snap', { type: 'geojson', data: EMPTY });
+  map.addLayer({ id: 'snap-line', type: 'line', source: 'snap', filter: ['==', '$type', 'LineString'], paint: { 'line-color': '#fab814', 'line-width': 2, 'line-dasharray': [1, 1] } });
+  map.addLayer({ id: 'snap-pt', type: 'circle', source: 'snap', filter: ['==', '$type', 'Point'], paint: { 'circle-radius': 7, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
+}
+function marker(p, html, opts = {}) {
+  const el = document.createElement('div'); el.innerHTML = html;
+  const m = new maplibregl.Marker({ element: el.firstElementChild, draggable: !!opts.draggable, anchor: opts.anchor || 'center' }).setLngLat([p.lon, p.lat]).addTo(map);
+  if (opts.onDrag) m.on('dragend', () => { const c = m.getLngLat(); opts.onDrag({ lat: c.lat, lon: c.lng }); });
+  return m;
+}
+const pinHtml = (label, color) => `<div class="pin" style="--c:${color}"><b>${label}</b></div>`;
+function clearDrawn() {
+  state.markers.forEach(m => m.remove()); state.markers = [];
+  ['reach', 'straight', 'route', 'snap'].forEach(id => setData(id, EMPTY));
+}
+
+// ── modes ──
+const HELP = {
+  route: '<b>Route.</b> Drag <b>A</b> and <b>B</b>, or click the map to move B (shift-click moves A). Shows the road route, the detour over a straight line, and time at Lagos daytime speed.',
+  reach: '<b>Reach.</b> Click anywhere to see how far you get by road in 30, 60, 90 and 120 minutes at Lagos daytime speed. Starts at the hub.',
+  trip: '<b>Trip.</b> Click to drop up to 15 stops. Valhalla finds the best order from the hub and back (<code>optimized_route</code>), compared with the order you clicked.',
+  inspect: '<b>Inspect.</b> Click any point to see the nearest road Valhalla would snap to, its properties, and whether it connects to the rest of the network. Try estates and side streets.',
+};
+function setMode(m) {
+  state.mode = m;
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  $('#help').innerHTML = HELP[m];
+  clearDrawn(); out('');
+  state.markers.push(marker(state.hub, '<div class="hub">P</div>', { anchor: 'center' }));
+  if (m === 'route') drawRoute();
+  if (m === 'reach') drawReach(state.reachAt || state.hub);
+  if (m === 'trip') drawTrip();
+}
+function rerun() { setMode(state.mode); }
+
+// Route: A → B
+async function drawRoute() {
+  const add = (p, l, c, k) => state.markers.push(marker(p, pinHtml(l, c), { draggable: true, onDrag: q => { state[k] = q; rerun(); } }));
+  add(state.a, 'A', '#2a9d8f', 'a'); add(state.b, 'B', '#fc6a05', 'b');
+  out('<p class="note">Routing…</p>');
+  setData('straight', { type: 'Feature', geometry: { type: 'LineString', coordinates: [[state.a.lon, state.a.lat], [state.b.lon, state.b.lat]] } });
+  try {
+    const j = await api('route', { locations: [ll(state.a), ll(state.b)], costing: state.costing, units: 'kilometers' });
+    const leg = j.trip.legs[0], s = j.trip.summary, straight = km(state.a, state.b);
+    setData('route', { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: decode(leg.shape) } });
+    out(`<div class="big">${fmtMin(mins(s.length))}</div><div class="note">at ${state.speed} km/h (Lagos daytime). Valhalla free-flow: ${fmtMin(Math.round(s.time / 60))}</div>
+      <div class="kv"><span>Road distance</span><b>${s.length.toFixed(1)} km</b><span>Straight line</span><b>${straight.toFixed(1)} km</b>
+      <span>Detour</span><b>${(s.length / straight).toFixed(2)}×</b><span>Uses a highway</span><b>${s.has_highway ? 'yes' : 'no'}</b></div>
+      <ol class="steps">${leg.maneuvers.slice(0, 10).map(x => `<li>${esc(x.instruction)} <span style="opacity:.7">(${x.length.toFixed(1)} km)</span></li>`).join('')}${leg.maneuvers.length > 10 ? `<li>… ${leg.maneuvers.length - 10} more</li>` : ''}</ol>`);
+  } catch (e) { fail(e); }
+}
+
+// Reach: isochrones by road distance at Lagos speed
+const REACH = [[30, '#2a9d8f'], [60, '#fab814'], [90, '#fc6a05'], [120, '#c0569b']];
+async function drawReach(p) {
+  state.reachAt = p;
+  if (p !== state.hub) state.markers.push(marker(p, pinHtml('•', '#c0569b')));
+  out('<p class="note">Calculating reach (takes a few seconds over 36 km of roads)…</p>');
+  try {
+    const j = await api('isochrone', { locations: [ll(p)], costing: state.costing, contours: REACH.map(([m]) => ({ distance: +(m / 60 * state.speed).toFixed(1) })), polygons: true, denoise: 0.3, generalize: 40 });
+    j.features.forEach(f => { const d = f.properties.contour; const r = REACH.find(([m]) => Math.abs(m / 60 * state.speed - d) < 0.11); f.properties = { color: r ? r[1] : '#888', minutes: r ? r[0] : 0 }; });
+    j.features.sort((a, b) => b.properties.minutes - a.properties.minutes);
+    setData('reach', j);
+    out(`<div class="legend">${REACH.map(([m, c]) => `<span style="--c:${c}">${m} min (${(m / 60 * state.speed).toFixed(0)} km by road)</span>`).join('')}</div>
+      <p class="note">By road distance at ${state.speed} km/h. Valhalla has no Lagos traffic data, so distance is the honest measure; the speed sets the minutes.</p>`);
+  } catch (e) { fail(e); }
+}
+
+// Trip: optimise stop order from the hub and back
+async function drawTrip() {
+  state.stops.forEach((s, i) => state.markers.push(marker(s, pinHtml(i + 1, '#5b7bd5'))));
+  if (state.stops.length < 2) { out(`<p class="note">${state.stops.length ? 'Add at least one more stop.' : 'Click the map to add stops.'}</p>`); return; }
+  out('<p class="note">Optimising…</p>');
+  try {
+    const locs = [state.hub, ...state.stops, state.hub].map(ll);
+    const [opt, asClicked] = await Promise.all([
+      api('optimized_route', { locations: locs, costing: state.costing, units: 'kilometers' }),
+      api('route', { locations: locs, costing: state.costing, units: 'kilometers' })]);
+    const order = opt.trip.locations.slice(1, -1).map(l => l.original_index);    // original indices in visit order
+    const coords = opt.trip.legs.flatMap(l => decode(l.shape));
+    setData('route', { type: 'Feature', properties: { color: '#fc6a05' }, geometry: { type: 'LineString', coordinates: coords } });
+    state.markers.forEach(m => m.remove()); state.markers = [marker(state.hub, '<div class="hub">P</div>', { anchor: 'center' })];
+    order.forEach((oi, visit) => state.markers.push(marker(state.stops[oi - 1], pinHtml(visit + 1, '#fc6a05'))));
+    const a = asClicked.trip.summary.length, o = opt.trip.summary.length;
+    out(`<div class="big">${o.toFixed(1)} km</div><div class="note">Optimised round trip from the hub: ${fmtMin(mins(o))} driving at ${state.speed} km/h, plus service time at each stop.</div>
+      <div class="kv"><span>In the order you clicked</span><b>${a.toFixed(1)} km</b><span>Optimised order</span><b>${o.toFixed(1)} km</b>
+      <span>Saving</span><b class="${a - o > 0.05 ? 'good' : ''}">${(a - o).toFixed(1)} km (${Math.round((1 - o / a) * 100)}%)</b><span>Visit order (clicked numbers)</span><b>${order.join(' → ')}</b></div>
+      <button class="btn" id="clear">Clear stops</button>`);
+    $('#clear').onclick = () => { state.stops = []; rerun(); };
+  } catch (e) { fail(e); }
+}
+
+// Inspect: nearest road and connectivity
+async function inspect(p) {
+  clearDrawn(); state.markers.push(marker(state.hub, '<div class="hub">P</div>', { anchor: 'center' }));
+  out('<p class="note">Looking up the nearest road…</p>');
+  try {
+    const [loc] = await api('locate', { locations: [ll(p)], costing: state.costing, verbose: true });
+    const e = loc.edges && loc.edges[0];
+    if (!e) { setData('snap', { type: 'Feature', properties: { color: '#ff5c78' }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } }); out('<p class="warn">No road for this vehicle near this point.</p>'); return; }
+    const s = { lat: e.correlated_lat, lon: e.correlated_lon }, ed = e.edge || {}, cl = ed.classification || {}, acc = ed.access || {};
+    let reach = 'unknown', reachClass = '';
+    try { await api('route', { locations: [ll(state.hub), ll(s)], costing: state.costing, units: 'kilometers' }); reach = 'yes, reachable from the hub'; reachClass = 'good'; }
+    catch (err) { reach = 'no route from the hub: ' + err.message; reachClass = 'warn'; }
+    const snapDist = km(p, s) * 1000;
+    setData('snap', { type: 'FeatureCollection', features: [
+      { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[p.lon, p.lat], [s.lon, s.lat]] } },
+      { type: 'Feature', properties: { color: reachClass === 'good' ? '#6fbf6f' : '#ff5c78' }, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } }] });
+    const names = (e.edge_info && e.edge_info.names || []).join(' / ') || '<i>unnamed</i>';
+    out(`<div class="big" style="font-size:17px">${names}</div>
+      <div class="kv"><span>Snapped from your click</span><b>${Math.round(snapDist)} m</b><span>Road class</span><b>${esc(cl.classification || '—')}${cl.link ? ' (link)' : ''}</b>
+      <span>Use</span><b>${esc(cl.use || '—')}</b><span>Surface</span><b>${esc(cl.surface || '—')}</b><span>Lanes</span><b>${ed.lane_count ?? '—'}</b>
+      <span>Default speed</span><b>${ed.speeds ? ed.speeds.default + ' km/h' : '—'}</b><span>Car · motorcycle access</span><b>${acc.car ? '✓' : '✗'} · ${acc.motorcycle ? '✓' : '✗'}</b>
+      <span>Destination only / no through traffic</span><b>${ed.destination_only ? 'yes' : 'no'} / ${ed.not_thru ? 'yes' : 'no'}</b>
+      <span>Edges reachable (out · in)</span><b>${e.outbound_reach ?? '—'} · ${e.inbound_reach ?? '—'}</b></div>
+      <p class="${reachClass}" style="font-size:13px">Connected: ${esc(reach)}</p>
+      <p class="note">A small reach count or "no route" means the point sits on a road cut off from the network (private estate roads, gated streets): the kind of address a route planner can't place.</p>`);
+  } catch (e) { fail(e); }
+}
+
+map.on('click', e => {
+  const p = { lat: e.lngLat.lat, lon: e.lngLat.lng };
+  if (state.mode === 'route') { if (e.originalEvent.shiftKey) state.a = p; else state.b = p; rerun(); }
+  else if (state.mode === 'reach') { state.reachAt = p; rerun(); }
+  else if (state.mode === 'trip') { if (state.stops.length < 15) { state.stops.push(p); rerun(); } }
+  else if (state.mode === 'inspect') inspect(p);
+});
+$('#modes').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); };
+$('#vehicles').onclick = e => { const b = e.target.closest('button'); if (b) { state.costing = b.dataset.v; document.querySelectorAll('#vehicles button').forEach(x => x.classList.toggle('on', x === b)); rerun(); } };
+$('#speed').onchange = e => { state.speed = Math.max(5, Math.min(60, +e.target.value || 18)); rerun(); };
+document.querySelector('#vehicles button').classList.add('on');
+
+// ── start ──
+(async () => {
+  const cfg = await (await fetch('/config')).json();
+  state.hub = { lat: cfg.hub.lat, lon: cfg.hub.lon }; state.a = state.hub;
+  const lp = cfg.areas['Lekki Phase 1'].box; state.b = { lat: (lp[1] + lp[3]) / 2, lon: (lp[0] + lp[2]) / 2 };
+  try {
+    const st = await (await fetch('/valhalla/status', { method: 'POST', body: '{}' })).json();
+    if (!st.version) throw new Error(st.error || 'no version');
+    $('#status').className = 'status ok'; $('#status span').textContent = `Valhalla ${st.version} · tiles built ${new Date(st.tileset_last_modified * 1000).toLocaleDateString()}`;
+  } catch (e) { $('#status').className = 'status bad'; $('#status span').textContent = 'Valhalla not reachable. Run: REGION=lagos docker compose up -d'; }
+  // Create the demo layers as soon as the basemap style is usable (and again after the raster
+  // fallback replaces it). 'style.load' may already have fired, so also retry briefly.
+  const init = () => {
+    if (map.getSource('route')) return true;
+    try { addLayers(); } catch (e) { return false; }
+    setMode(state.mode); return true;
+  };
+  map.on('style.load', init); map.on('load', init); map.on('idle', init);
+  const retry = setInterval(() => { if (init()) clearInterval(retry); }, 300);
+})();
+</script>
+</body>
+</html>

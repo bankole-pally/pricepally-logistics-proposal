@@ -1,20 +1,45 @@
-# Local Valhalla for the experiments (and later the optional dev service in pricepally-tracking).
-# Serves one region at a time: set REGION to a file in data/ without .osm.pbf (default: lagos).
+# Everything for the Valhalla experiments and demos, for any developer with Docker:
 #
-#   REGION=lagos docker compose up -d      # first start builds the tiles (minutes), later starts are instant
-#   curl http://127.0.0.1:18002/status
+#   docker compose up -d          # first run: downloads ~0.7 GB of map data and builds routing tiles (~15–25 min)
+#                                 # later runs start in seconds
+#   Valhalla demo       http://127.0.0.1:18080
+#   Simulation demo     http://127.0.0.1:18090   (synthetic orders unless sim/data/orders.json exists)
+#   Valhalla API        http://127.0.0.1:18002   (used by the experiment scripts too)
+#   VROOM API           http://127.0.0.1:13000
+#   docker compose logs -f valhalla   # watch the first tile build
+#   docker compose down               # stop (tiles stay in their volume)
+#
+# Other regions (the demos assume Lagos): REGION=fct|ibadan|port-harcourt|served-regions|lagos-island-dev docker compose up -d valhalla
+# All ports are published on 127.0.0.1 only.
+
 # A unique project name, so Compose never confuses this with another project in a folder called "valhalla".
 name: pp-valhalla-experiments
+
 services:
+  # One-off: download and clip the map data for $REGION into the tiles volume (skipped once tiles exist).
+  osm:
+    image: ubuntu:24.04
+    environment:
+      - REGION=${REGION:-lagos}
+    volumes:
+      - ./data:/data
+      - ./prepare-osm.sh:/work/prepare-osm.sh:ro
+      - ./regions.json:/work/regions.json:ro
+      - tiles:/custom_files
+    command: ["bash", "/work/prepare-osm.sh"]
+    restart: "no"
+
   valhalla:
     image: ghcr.io/nilsnolde/docker-valhalla/valhalla:latest
     container_name: pp-valhalla-${REGION:-lagos}
+    depends_on:
+      osm:
+        condition: service_completed_successfully
     ports:
       - "127.0.0.1:18002:8002"
     volumes:
-      - ./data/${REGION:-lagos}.osm.pbf:/custom_files/${REGION:-lagos}.osm.pbf:ro
-      # Tiles live in a Docker volume, not a Windows folder: the tile build does lots of small random
-      # reads and writes, which are very slow through Docker Desktop's Windows file sharing.
+      # Tiles live in a Docker volume, not a host folder: the tile build does lots of small random
+      # reads and writes, which are very slow through Docker Desktop's Windows/macOS file sharing.
       - tiles:/custom_files
     environment:
       - tile_urls=
@@ -24,7 +49,74 @@ services:
       - build_time_zones=True
       - build_transit=False
       - server_threads=4
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8002/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 240          # the first tile build can take a while
+      start_period: 30s
+    restart: unless-stopped
+
+  vroom:
+    image: ghcr.io/vroom-project/vroom-docker:v1.14.0
+    container_name: pp-vroom
+    ports:
+      - "127.0.0.1:13000:3000"
+    restart: unless-stopped
+
+  # Valhalla demo: route, reach, trip and road inspector.
+  demo:
+    image: node:22-alpine
+    container_name: pp-valhalla-demo
+    working_dir: /app
+    volumes:
+      - ./demo:/app/demo:ro
+      - ./regions.json:/app/regions.json:ro
+    command: ["node", "demo/server.mjs"]
+    environment:
+      - HOST=0.0.0.0
+      - VALHALLA_URL=http://valhalla:8002
+    ports:
+      - "127.0.0.1:18080:18080"
+    depends_on:
+      valhalla:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # One-off: synthetic orders if there is no data yet, then plan them with Valhalla + VROOM.
+  sim-plan:
+    image: node:22-alpine
+    working_dir: /app
+    volumes:
+      - ./sim:/app
+    command: ["sh", "-c", "node sample.mjs --if-missing && if [ -f data/plan.json ] && [ data/plan.json -nt data/orders.json ]; then echo 'plan.json is up to date'; else node plan.mjs; fi"]
+    environment:
+      - VALHALLA_URL=http://valhalla:8002
+      - VROOM_URL=http://vroom:3000
+    depends_on:
+      valhalla:
+        condition: service_healthy
+      vroom:
+        condition: service_started
     restart: "no"
+
+  # Delivery simulation: customer, driver, support, operations and admin views on Valhalla.
+  sim:
+    image: node:22-alpine
+    container_name: pp-valhalla-sim
+    working_dir: /app
+    volumes:
+      - ./sim:/app:ro
+    command: ["node", "server.mjs"]
+    environment:
+      - HOST=0.0.0.0
+      - VALHALLA_URL=http://valhalla:8002
+    ports:
+      - "127.0.0.1:18090:18090"
+    depends_on:
+      sim-plan:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
 volumes:
   tiles:

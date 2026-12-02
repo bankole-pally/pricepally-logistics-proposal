@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pricepally · Valhalla delivery simulation</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e0d0d'/%3E%3Ctext x='16' y='22' font-size='17' font-family='sans-serif' font-weight='800' text-anchor='middle' fill='%23fab814'%3EP%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+:root{--amber:#fab814;--orange:#fc6a05;--ink:#0e0d0d;--ink2:#3b3d42;--muted:#6b6e73;--line:#ececea;--panel2:#f7f7f6;--green:#3f8a3f;--green-bg:#e9f4e6;--red:#d6264a;--red-bg:#fdebef;--warn:#c25204;--warn-bg:#fff1e5;--cream:#fff8e8;--night:#0d0c0a;--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--night);overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+.bar{display:flex;align-items:center;gap:10px;padding:8px 14px;color:#fff;flex-wrap:wrap}
+.brand{font-weight:700;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.brand i{font-style:normal;background:var(--amber);color:var(--ink);border-radius:6px;padding:1px 7px;font-weight:800}
+.pill{font:600 11px var(--mono);color:var(--amber);border:1px solid rgba(250,184,20,.4);border-radius:99px;padding:3px 9px;white-space:nowrap}
+.seg{display:inline-flex;background:rgba(255,255,255,.08);border-radius:9px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;color:rgba(255,255,255,.72);padding:6px 10px;border-radius:7px;font-weight:600;font-size:13px;cursor:pointer;white-space:nowrap}
+.seg button.on{background:#fff;color:var(--ink)}
+.sp{flex:1}
+.ib{width:32px;height:32px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#fff;cursor:pointer}
+.ib.play{background:var(--amber);border-color:var(--amber);color:var(--ink)}
+.clock{font:600 16px var(--mono);min-width:92px;text-align:right;line-height:1.1}
+.clock small{display:block;font-size:10.5px;color:rgba(255,255,255,.5);font-weight:500}
+.scrub{display:flex;gap:10px;align-items:center;padding:0 14px 8px;color:rgba(255,255,255,.55);font-size:12px}
+.scrub input{flex:1;accent-color:var(--amber)}
+#stage{position:absolute;left:0;right:0;bottom:0;top:96px;border-radius:12px 12px 0 0;overflow:hidden;background:#f2f1ec}
+#map{position:absolute;inset:0}
+#side{position:absolute;top:12px;right:12px;bottom:12px;width:420px;background:#fff;border-radius:16px;box-shadow:0 20px 60px -20px rgba(0,0,0,.35),0 0 0 1px rgba(0,0,0,.05);overflow:auto;padding:16px 18px 20px}
+#side h2{font-size:24px;letter-spacing:-.5px;margin:4px 0 2px;line-height:1.15}
+#side h3{font-size:14px;margin:16px 0 8px}
+.lbl{font:600 11px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+.note{font-size:12px;color:var(--muted);background:var(--panel2);border-radius:9px;padding:8px 10px;margin:10px 0}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--panel2);color:var(--ink2);white-space:nowrap}
+.tag.ok{background:var(--green-bg);color:var(--green)}.tag.bad{background:var(--red-bg);color:var(--red)}.tag.warn{background:var(--warn-bg);color:var(--warn)}.tag.amber{background:var(--cream);color:#8a6408}
+.eta{font-size:15px;color:var(--ink2)}.eta small{display:block;color:var(--muted);font-size:12.5px}
+.prog{display:flex;gap:4px;margin:12px 0 6px}.prog i{flex:1;height:5px;border-radius:3px;background:var(--line)}.prog i.d{background:var(--green)}.prog i.n{background:var(--orange)}
+.rows>div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.rows>div:last-child{border-bottom:0}.rows span{color:var(--muted)}.rows b{text-align:right;font-weight:600}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{position:relative;padding:0 0 12px 26px;font-size:13px}
+.tl li::before{content:"";position:absolute;left:7px;top:16px;bottom:0;width:2px;background:var(--line)}
+.tl li:last-child::before{display:none}
+.tl .dot{position:absolute;left:0;top:3px;width:16px;height:16px;border-radius:50%;border:2px solid #dcdcd9;background:#fff}
+.tl li.done .dot{background:var(--green);border-color:var(--green)}.tl li.now .dot{background:var(--orange);border-color:var(--orange)}
+.tl li.todo{color:#a3a6ab}.tl .ts{font-size:11.5px;color:var(--muted)}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}
+.drv{display:flex;gap:10px;align-items:center}
+.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;flex:none}
+select.in,input.in{width:100%;border:1px solid #dcdcd9;border-radius:8px;padding:7px 9px;background:#fff}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px}
+table.t th{text-align:left;font-size:11px;color:var(--muted);font-weight:600;padding:5px 4px;border-bottom:1px solid var(--line)}
+table.t td{padding:6px 4px;border-bottom:1px solid var(--line);vertical-align:middle}
+table.t tr.sel td{background:var(--cream)}
+table.t tr{cursor:pointer}
+.btn{border:1px solid #dcdcd9;background:#fff;border-radius:8px;padding:5px 9px;font-size:12.5px;font-weight:600;cursor:pointer}
+.btn.primary{background:var(--orange);border-color:var(--orange);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.kpis div{background:var(--panel2);border-radius:10px;padding:8px}.kpis b{display:block;font-size:20px}.kpis span{font-size:11px;color:var(--muted)}
+.items{font-size:12.5px;color:var(--ink2);margin:0;padding-left:18px}
+.set{display:grid;grid-template-columns:1fr 130px;gap:4px 12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.set small{display:block;color:var(--muted);font-size:11.5px}.set .v{font:600 12px var(--mono);color:var(--orange);text-align:right}
+.log{font-size:12px;max-height:180px;overflow:auto}.log div{padding:5px 0;border-bottom:1px solid var(--line)}.log b{font-family:var(--mono);font-size:11px;color:var(--muted);margin-right:6px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 14px;border-radius:9px;font-size:13px;opacity:0;transition:opacity .25s;z-index:50;pointer-events:none}
+.toast.show{opacity:1}
+@media (max-width:900px){#side{left:8px;right:8px;top:auto;width:auto;max-height:55%}}
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="brand"><i>P</i> Valhalla delivery simulation</div>
+  <span class="pill" id="batch-pill">loading…</span>
+  <div class="seg" id="views"><button data-v="customer">Customer</button><button data-v="driver">Driver</button><button data-v="support">Support</button><button data-v="ops">Operations</button><button data-v="admin">Admin</button></div>
+  <div class="sp"></div>
+  <button class="ib" id="restart" title="Restart">⏮</button><button class="ib play" id="play" title="Play / pause (space)">⏸</button>
+  <div class="seg" id="speeds"><button data-s="auto">Auto</button><button data-s="30">30×</button><button data-s="120">120×</button><button data-s="600">600×</button></div>
+  <div class="clock" id="clock"></div>
+</div>
+<div class="scrub"><span>05:00</span><input type="range" id="scrub" min="0" max="1000" value="0"><span>15:00</span></div>
+<div id="stage"><div id="map"></div><aside id="side"></aside></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// One real Lagos batch, replayed on Valhalla road geometry. Orders are real but minimised
+// (first name + initial; location approximated to the delivery zone); drivers, vehicles and
+// all times are simulated. Timing comes from road distance × settings, so Admin changes re-time it.
+// ═══════════════════════════════════════════════════════════════════
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = m => { m = Math.max(0, m); return String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(Math.floor(m % 60)).padStart(2, '0'); };
+const naira = n => n == null ? '—' : '₦' + Math.round(n).toLocaleString();
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3200); }
+async function api(path, body) { const r = await fetch('/valhalla/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || j.status_message || r.status); return j; }
+function decode(str) { let i = 0, lat = 0, lon = 0; const out = []; while (i < str.length) { for (const k of [0, 1]) { let b, s = 0, res = 0; do { b = str.charCodeAt(i++) - 63; res |= (b & 31) << s; s += 5; } while (b >= 32); const d = res & 1 ? ~(res >> 1) : res >> 1; if (k) lon += d; else lat += d; } out.push([lon / 1e6, lat / 1e6]); } return out; }
+const hav = (a, b) => { const R = 6371, r = Math.PI / 180, dLa = (b[1] - a[1]) * r, dLo = (b[0] - a[0]) * r; return 2 * R * Math.asin(Math.sqrt(Math.sin(dLa / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dLo / 2) ** 2)); };
+function seeded(n) { let s = n >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+// ── settings (Admin) ──
+const S = { car: 18, bike: 25, svc: 6, floor: 1, premium: 2, traffic: 25, visibleN: 2, nearby: 5, risk: 10 };
+const DEF = { ...S };
+const START = 300, END = 900;                                   // 05:00 → 15:00
+let REAL = true, P = null, t = START, playing = true, speed = 'auto', view = 'customer', sel = { order: null, driver: null }, lastTs = 0, LOG = [];
+
+// ── plan model ──
+function prepLeg(l) { const c = [0]; for (let i = 1; i < l.shape.length; i++) c.push(c[i - 1] + hav(l.shape[i - 1], l.shape[i])); l.cum = c; l.len = c[c.length - 1] || 1e-9; return l; }
+function along(l, f) {
+  const d = Math.max(0, Math.min(1, f)) * l.len, c = l.cum; let i = 1; while (i < c.length - 1 && c[i] < d) i++;
+  const a = l.shape[i - 1], b = l.shape[i], seg = (c[i] - c[i - 1]) || 1e-9, k = (d - c[i - 1]) / seg;
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+}
+function sliceFrom(l, f) { const d = f * l.len, pts = [along(l, f)]; l.cum.forEach((c, i) => { if (c > d) pts.push(l.shape[i]); }); return pts; }
+const kmh = d => d.vehicle === 'bike' ? S.bike : S.car;
+const svcMin = o => S.svc + (o.floor || 0) * S.floor + (o.premium ? S.premium : 0);
+function trafficFactor(d, run, i) { const r = seeded(d.id * 1000 + run * 50 + i)(); return 1 + (r * 2 - 0.6) * S.traffic / 100; }
+
+// Compose each driver's timeline from its runs (the original plan + any live re-optimisations).
+// A segment keeps its true timing (t0–t1) for movement; `end` cuts it where a newer run takes over.
+const segEnd = s => s.end ?? s.t1;
+function schedule() {
+  P.orders.forEach(o => { o.arr = o.del = o.planArr = null; });
+  for (const d of P.drivers) {
+    d.segs = [];
+    d.runs.forEach((run, ri) => {
+      const next = d.runs[ri + 1]; let tt = run.t0, tp = run.t0;
+      for (let i = 0; i < run.legs.length; i++) {
+        if (next && tt >= next.t0) break;
+        const leg = run.legs[i], plan = leg.km / kmh(d) * 60, dur = plan * trafficFactor(d, ri, i);
+        const drive = { type: 'drive', leg, t0: tt, t1: tt + dur, run: ri };
+        d.segs.push(drive); tt += dur; tp += plan;
+        if (next && tt > next.t0) { drive.end = next.t0; break; }
+        if (i < run.stops.length) {
+          const o = P.orders[run.stops[i]], s = svcMin(o);
+          o.arr = tt; o.del = tt + s; if (ri === 0) o.planArr = tp;
+          d.segs.push({ type: 'stop', oi: run.stops[i], t0: tt, t1: tt + s, run: ri }); tt += s; tp += s;
+        }
+      }
+      d.end = tt;
+    });
+    d.order = d.segs.filter(s => s.type === 'stop').map(s => s.oi);
+  }
+}
+function driverPos(d, tt) {
+  if (!d.segs.length || tt <= d.segs[0].t0) return [P.hub.lon, P.hub.lat];
+  for (const s of d.segs) if (tt >= s.t0 && tt < segEnd(s)) {
+    if (s.type === 'stop') { const o = P.orders[s.oi]; return [o.lon, o.lat]; }
+    return along(s.leg, (tt - s.t0) / (s.t1 - s.t0));
+  }
+  return [P.hub.lon, P.hub.lat];
+}
+const activeSeg = (d, tt) => d.segs.find(s => tt >= s.t0 && tt < segEnd(s));
+const driverOf = o => P.drivers.find(d => d.order.includes(P.orders.indexOf(o)));
+function stopsBefore(o, tt) { const d = driverOf(o); if (!d) return 0; const k = d.order.indexOf(P.orders.indexOf(o)); return d.order.slice(0, k).filter(oi => P.orders[oi].del > tt).length; }
+// ETA: from the driver's position now, at planned speeds (no knowledge of traffic ahead).
+function eta(o, tt) {
+  const d = driverOf(o); if (!d || o.arr == null) return null;
+  if (tt < P.depart) return o.planArr ?? o.arr;
+  if (tt >= o.arr) return o.arr;
+  const oi = P.orders.indexOf(o); let m = tt, started = false;
+  for (const s of d.segs) {
+    if (segEnd(s) <= tt) continue;
+    const frac = s.t0 < tt ? (tt - s.t0) / (s.t1 - s.t0) : 0;
+    if (s.type === 'drive') m += (1 - frac) * s.leg.km / kmh(d) * 60;
+    else { if (s.oi === oi) return m; m += (1 - frac) * svcMin(P.orders[s.oi]); }
+  }
+  return o.arr;
+}
+function phase(o, tt) {
+  if (o.unassigned || o.arr == null) return 'unassigned';
+  if (tt < P.depart) return 'pre';
+  if (tt >= o.del) return 'delivered';
+  if (tt >= o.arr) return 'arrived';
+  return stopsBefore(o, tt) === 0 ? 'next' : 'out';
+}
+const late = o => o.arr != null && o.arr > P.window[1];
+const atRisk = (o, tt) => !['delivered', 'unassigned'].includes(phase(o, tt)) && (eta(o, tt) ?? 0) > P.window[1] - S.risk;
+function pathTo(d, o, tt) {             // driver → this order along the remaining route
+  const oi = P.orders.indexOf(o), pts = [];
+  for (const s of d.segs) {
+    if (segEnd(s) <= tt) continue;
+    if (s.type === 'stop') { if (s.oi === oi) break; continue; }
+    pts.push(...(s.t0 < tt ? sliceFrom(s.leg, (tt - s.t0) / (s.t1 - s.t0)) : s.leg.shape));
+  }
+  return pts;
+}
+const MILESTONES = [['Order confirmed', () => -1, 'yesterday'], ['Sourcing fresh items', () => 310], ['Packing your order', () => 355], ['Quality checked', () => 400], ['Driver assigned', () => 425], ['Out for delivery', () => P.depart]];
+function timeline(o, tt) {
+  const ms = MILESTONES.map(([l, f, txt]) => ({ l, at: f(), txt }));
+  const e = eta(o, tt);
+  ms.push({ l: 'Driver is nearby', at: o.arr != null ? o.arr - S.nearby : null }, { l: 'Delivered', at: o.del });
+  return ms.map((m, i) => ({ ...m, done: m.at != null && m.at <= tt, expected: i === ms.length - 1 && e != null ? e : null }));
+}
+
+// ── map ──
+const map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', center: [3.42, 6.5], zoom: 10.5, attributionControl: { compact: true } });
+map.addControl(new maplibregl.NavigationControl(), 'top-left');
+// The basemap style references a few icons it doesn't ship (pools, gates…): use transparent placeholders.
+map.on('styleimagemissing', e => { if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
+const EMPTY = { type: 'FeatureCollection', features: [] };
+const FC = f => ({ type: 'FeatureCollection', features: f });
+const pt = (c, p = {}) => ({ type: 'Feature', properties: p, geometry: { type: 'Point', coordinates: c } });
+const line = (c, p = {}) => ({ type: 'Feature', properties: p, geometry: { type: 'LineString', coordinates: c } });
+let mapReady = false;
+function setData(id, d) { const s = map.getSource(id); if (s) s.setData(d); }
+function initLayers() {
+  if (map.getSource('routes')) return true;
+  try {
+    ['routes', 'trail', 'stops', 'drivers', 'hub', 'home'].forEach(id => map.addSource(id, { type: 'geojson', data: EMPTY }));
+    map.addLayer({ id: 'routes', type: 'line', source: 'routes', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['coalesce', ['get', 'w'], 3], 'line-opacity': ['coalesce', ['get', 'op'], 0.85] } });
+    map.addLayer({ id: 'trail-casing', type: 'line', source: 'trail', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fff', 'line-width': 8 } });
+    map.addLayer({ id: 'trail', type: 'line', source: 'trail', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#fc6a05', 'line-width': 5 } });
+    map.addLayer({ id: 'stops', type: 'circle', source: 'stops', paint: { 'circle-radius': ['coalesce', ['get', 'r'], 7], 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2, 'circle-opacity': ['coalesce', ['get', 'op'], 1] } });
+    map.addLayer({ id: 'stop-labels', type: 'symbol', source: 'stops', layout: { 'text-field': ['get', 'label'], 'text-size': 10.5, 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true }, paint: { 'text-color': '#fff' } });
+    map.addLayer({ id: 'hub', type: 'circle', source: 'hub', paint: { 'circle-radius': 10, 'circle-color': '#0e0d0d', 'circle-stroke-color': '#fab814', 'circle-stroke-width': 3 } });
+    map.addLayer({ id: 'home', type: 'circle', source: 'home', paint: { 'circle-radius': 11, 'circle-color': '#fc6a05', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } });
+    map.addLayer({ id: 'drivers', type: 'circle', source: 'drivers', paint: { 'circle-radius': 9, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#0e0d0d', 'circle-stroke-width': 2.5 } });
+    map.addLayer({ id: 'driver-labels', type: 'symbol', source: 'drivers', layout: { 'text-field': ['get', 'name'], 'text-size': 11.5, 'text-font': ['Noto Sans Bold'], 'text-offset': [0, 1.5], 'text-allow-overlap': true }, paint: { 'text-color': '#0e0d0d', 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
+    map.on('click', 'stops', e => { const f = e.features[0]; if (f && f.properties.oi != null) { sel.order = +f.properties.oi; if (view === 'driver' || view === 'ops' || view === 'admin') setView('support'); else render(true); } });
+    map.on('click', 'drivers', e => { const f = e.features[0]; if (f) { sel.driver = +f.properties.id; setView('driver'); } });
+    ['stops', 'drivers'].forEach(l => { map.on('mouseenter', l, () => map.getCanvas().style.cursor = 'pointer'); map.on('mouseleave', l, () => map.getCanvas().style.cursor = ''); });
+    mapReady = true; return true;
+  } catch (e) { return false; }
+}
+map.on('style.load', initLayers); map.on('load', initLayers);
+const retry = setInterval(() => { if (initLayers()) { clearInterval(retry); render(true); } }, 300);
+let lastFit = '';
+function fit(coords, key) {
+  if (!coords.length || key === lastFit) return; lastFit = key;
+  const b = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+  const wide = innerWidth > 900;
+  map.fitBounds(b, { padding: { top: 60, bottom: wide ? 60 : innerHeight * 0.55, left: 60, right: wide ? 460 : 60 }, maxZoom: 15, duration: 800 });
+}
+
+// ── drawing per view ──
+function drawMap() {
+  if (!mapReady || !P) return;
+  setData('hub', FC([pt([P.hub.lon, P.hub.lat])]));
+  const drv = [], routes = [], stops = [];
+  let trail = EMPTY, home = EMPTY;
+  const showDriver = d => drv.push(pt(driverPos(d, t), { color: d.color, name: d.name, id: d.id }));
+  const routeOf = (d, op, w) => d.segs.filter(s => s.type === 'drive').forEach(s => routes.push(line(s.leg.shape, { color: d.color, op: segEnd(s) <= t ? op * 0.35 : op, w })));
+  const stopFeat = (oi, d, label, extra = {}) => { const o = P.orders[oi], done = t >= (o.del ?? 1e9); stops.push(pt([o.lon, o.lat], { oi, color: o.unassigned ? '#d6264a' : done ? '#a3a6ab' : d ? d.color : '#888', label, ...extra })); };
+  if (view === 'ops' || view === 'admin') {
+    P.drivers.forEach(d => { routeOf(d, 0.75, 3); d.order.forEach((oi, k) => stopFeat(oi, d, '')); if (t >= P.depart && t < d.end) showDriver(d); });
+    P.orders.forEach((o, oi) => { if (o.unassigned) stopFeat(oi, null, '!', { r: 9 }); });
+    fit(P.orders.map(o => [o.lon, o.lat]).concat([[P.hub.lon, P.hub.lat]]), 'all');
+  } else if (view === 'driver') {
+    const d = P.drivers.find(x => x.id === sel.driver);
+    if (d) { routeOf(d, 0.9, 5); d.order.forEach((oi, k) => stopFeat(oi, d, String(k + 1), { r: 10 })); if (t < d.end) showDriver(d); fit(d.order.map(oi => [P.orders[oi].lon, P.orders[oi].lat]).concat([[P.hub.lon, P.hub.lat]]), 'd' + d.id); }
+  } else {
+    const o = P.orders[sel.order];
+    if (o) {
+      home = FC([pt([o.lon, o.lat])]);
+      const d = driverOf(o), ph = phase(o, t), sb = stopsBefore(o, t);
+      const visible = view === 'support' || (['out', 'next', 'arrived'].includes(ph) && sb <= S.visibleN);
+      if (d && visible && t >= P.depart && t < (o.del ?? 0)) {
+        const p = pathTo(d, o, t); showDriver(d);
+        // Privacy: the route line would pass other customers' stops, so it shows only once this customer is next
+        // (support staff always see it). Before that, the customer sees the driver's dot only.
+        if (p.length > 1 && (view === 'support' || ['next', 'arrived'].includes(ph))) trail = FC([line(p)]);
+        fit([[o.lon, o.lat], driverPos(d, t)], 'o' + sel.order + ':' + view + ':' + (ph === 'next' ? 'n' : sb));
+      } else fit([[o.lon, o.lat], [P.hub.lon, P.hub.lat]], 'o' + sel.order + ':' + view + ':far');
+    }
+  }
+  setData('routes', FC(routes)); setData('stops', FC(stops)); setData('drivers', FC(drv)); setData('trail', trail); setData('home', home);
+}
+
+// ── side panels ──
+const sideCache = { key: '', html: '' };
+function side(key, build) {            // static part rebuilt only when the key changes
+  const el = $('#side');
+  if (sideCache.key !== key) { sideCache.key = key; el.innerHTML = build(); el.scrollTop = 0; return true; }
+  return false;
+}
+function setHTML(id, html) { const el = document.getElementById(id); if (el && el._h !== html) { el._h = html; el.innerHTML = html; } }
+const orderOptions = () => P.orders.map((o, i) => `<option value="${i}" ${i === sel.order ? 'selected' : ''}>#${o.number} · ${esc(o.customer)} · ${esc(o.zone)}${o.unassigned ? ' (unplaced)' : ''}</option>`).join('');
+const STATUS = { pre: ['warn', 'Preparing'], out: ['', 'Out for delivery'], next: ['amber', 'You’re next'], arrived: ['amber', 'Driver at your door'], delivered: ['ok', 'Delivered'], unassigned: ['bad', 'Not on a trip'] };
+function etaText(o) {
+  const e = eta(o, t), ph = phase(o, t), w = `${fmt(P.window[0])} – ${fmt(P.window[1])}`;
+  if (ph === 'pre') return `Arriving <b>${w}</b> (${esc(P.window_label || 'Batch ' + P.batch)})<small>Planned around ${fmt(e)}. The live map appears when your stop is within ${S.visibleN} stops.</small>`;
+  if (ph === 'delivered') return `Delivered at <b>${fmt(o.del)}</b>${late(o) ? ' <span class="tag bad">after the window</span>' : ', inside your window'}`;
+  if (ph === 'arrived') return `Your driver arrived at <b>${fmt(o.arr)}</b>`;
+  if (ph === 'unassigned') return 'This order couldn’t be placed on a trip that reaches it by the window end. Support will arrange it.';
+  const sb = stopsBefore(o, t);
+  return `Arriving <b>${fmt(e - 5)} – ${fmt(e + 5)}</b>${sb ? ` · <b>${sb}</b> stop${sb === 1 ? '' : 's'} before yours` : ''}<small>${sb <= S.visibleN ? 'You can see your driver on the map.' : `Your driver’s position shows when your stop is within ${S.visibleN} stops.`}</small>`;
+}
+function tlHTML(o) {
+  return timeline(o, t).map((m, i, a) => { const cls = m.done ? (a[i + 1] && !a[i + 1].done ? 'now' : 'done') : 'todo'; const ts = m.txt || (m.done ? fmt(m.at) : m.expected ? 'Expected ' + fmt(m.expected) : ''); return `<li class="${cls}"><span class="dot"></span>${m.l}<div class="ts">${ts}</div></li>`; }).join('');
+}
+const progHTML = o => { const tl = timeline(o, t), n = tl.filter(m => m.done).length; return tl.map((m, i) => `<i class="${i < n - 1 || phase(o, t) === 'delivered' ? 'd' : i === n - 1 ? 'n' : ''}"></i>`).join(''); };
+const itemsHTML = (o, k = 6) => `<ul class="items">${o.items.slice(0, k).map(i => `<li>${esc(i.title)} × ${i.qty}</li>`).join('')}${o.items.length > k ? `<li>… ${o.items.length - k} more</li>` : ''}</ul>`;
+const avatar = d => `<div class="av" style="background:${d.color}">${esc(d.name[0])}</div>`;
+
+const VIEWS = {
+  customer() {
+    side('customer', () => `<div class="lbl">Tracking page · customer view</div>
+      <select class="in" id="pick-order" style="margin:8px 0">${orderOptions()}</select>
+      <div id="c-body"></div>
+      <div class="note">${REAL ? `Real order from ${esc(P.delivery_date)}, Batch ${esc(P.batch)} (name shortened; location approximated to the delivery zone).` : 'Synthetic order (made-up name and items; run extract.cjs for a real batch).'} Driver, vehicle and times are simulated on Valhalla road routes.</div>`) && ($('#pick-order').onchange = e => { sel.order = +e.target.value; render(true); });
+    const o = P.orders[sel.order], d = driverOf(o), ph = phase(o, t), st = STATUS[ph];
+    setHTML('c-body', `<div style="display:flex;gap:8px;align-items:center"><span class="lbl">Order #${o.number}</span><span class="tag ${st[0]}">${st[1]}</span></div>
+      <h2>${{ pre: 'Preparing your order', out: 'On the way', next: 'You’re next', arrived: 'Your driver is here', delivered: 'Delivered', unassigned: 'We’re arranging your delivery' }[ph]}</h2>
+      <div class="eta">${etaText(o)}</div><div class="prog">${progHTML(o)}</div>
+      ${d && !['delivered', 'unassigned'].includes(ph) ? `<div class="card drv">${avatar(d)}<div style="flex:1"><b>${esc(d.name)}</b><div class="lbl" style="text-transform:none">${d.vehicle === 'bike' ? 'Motorbike' : 'Car'} · ${esc(d.plate)}</div></div><button class="btn primary" onclick="toast('Opens WhatsApp to the driver')">WhatsApp</button></div>` : ''}
+      <h3>Order progress</h3><ul class="tl">${tlHTML(o)}</ul>
+      <h3>Your order · ${o.items.length} items${o.weight_kg ? ' · ' + o.weight_kg + ' kg' : ''}</h3>${itemsHTML(o)}
+      <div class="rows" style="margin-top:8px"><div><span>Deliver to</span><b>${esc(o.customer)} · ${esc(o.area)}</b></div>${o.floor ? `<div><span>Carry to floor</span><b>${o.floor}</b></div>` : ''}${o.premium ? '<div><span>Delivery</span><b>Premium</b></div>' : ''}</div>`);
+  },
+  driver() {
+    side('driver', () => `<div class="lbl">Drivers app · driver view</div>
+      <select class="in" id="pick-driver" style="margin:8px 0">${P.drivers.map(d => `<option value="${d.id}" ${d.id === sel.driver ? 'selected' : ''}>${esc(d.name)} · ${d.vehicle} · ${d.order.length} stops</option>`).join('')}</select>
+      <div id="d-body"></div>`) && ($('#pick-driver').onchange = e => { sel.driver = +e.target.value; render(true); });
+    const d = P.drivers.find(x => x.id === sel.driver), seg = activeSeg(d, t);
+    const cur = d.order.find(oi => P.orders[oi].del > t), co = cur != null ? P.orders[cur] : null;
+    let head;
+    if (t < P.depart) head = `<h2>Load ${d.order.length} bags</h2><div class="eta">Trip leaves the hub at <b>${fmt(P.depart)}</b>. Stops are in the order of the published route plan (VROOM on Valhalla’s road matrix).</div>`;
+    else if (!co) head = `<h2>${t < d.end ? 'Heading back to the hub' : 'Trip complete'}</h2><div class="eta">${d.order.length} stops · ${d.km} km planned${t < d.end ? ` · back about ${fmt(d.end)}` : ''}</div>`;
+    else head = `<div class="lbl">Stop ${d.order.indexOf(cur) + 1} of ${d.order.length}${seg && seg.type === 'stop' ? ' · at the door' : ` · ETA ${fmt(eta(co, t))}`}</div><h2>${esc(co.customer)}</h2>
+      <div class="eta">${esc(co.area)} · ${co.items.length} items${co.weight_kg ? ', ' + co.weight_kg + ' kg' : ''}${co.floor ? ` · <b>floor ${co.floor}</b>` : ''}${co.premium ? ' · <span class="tag amber">premium</span>' : ''}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px"><button class="btn">Navigate</button><button class="btn ${seg && seg.type === 'stop' ? 'primary' : ''}">${seg && seg.type === 'stop' ? '✓ Arrived' : 'Arrived'}</button><button class="btn">📷 Delivered</button><button class="btn">Not available</button></div>`;
+    const loc = t >= P.depart && t < d.end ? (seg && seg.type === 'stop' ? 'every 20 s (at a drop)' : 'every 5 s (moving)') : 'off (not on a trip)';
+    setHTML('d-body', `<div class="card" style="margin-top:0">${head}</div>
+      <h3>Stops</h3><table class="t"><tr><th>#</th><th>Customer · zone</th><th>ETA / done</th></tr>${d.order.map((oi, k) => { const o = P.orders[oi], done = t >= o.del; return `<tr data-oi="${oi}" class="${oi === cur ? 'sel' : ''}"><td>${done ? '✓' : k + 1}</td><td>${esc(o.customer)}<div class="lbl" style="text-transform:none">${esc(o.zone)}</div></td><td class="lbl" style="text-transform:none">${done ? fmt(o.del) : fmt(eta(o, t) ?? o.arr)}${late(o) ? ' <span class="tag bad">late</span>' : ''}</td></tr>`; }).join('')}</table>
+      <div class="note">📍 Location ${loc}. Planned ${d.km} km on Valhalla’s ${d.vehicle === 'bike' ? 'motorcycle' : 'car'} routing; times at ${kmh(d)} km/h plus ${S.svc} min per stop (+${S.floor} per floor).</div>`);
+    document.querySelectorAll('#d-body tr[data-oi]').forEach(r => r.onclick = () => { sel.order = +r.dataset.oi; setView('support'); });
+  },
+  support() {
+    side('support', () => `<div class="lbl">Medusa admin · support view</div>
+      <select class="in" id="pick-order" style="margin:8px 0">${orderOptions()}</select><div id="s-body"></div><div id="s-road" class="note"></div>`) && ($('#pick-order').onchange = e => { sel.order = +e.target.value; render(true); roadCheck(); }) && roadCheck();
+    const o = P.orders[sel.order], d = driverOf(o), ph = phase(o, t), st = STATUS[ph], e = eta(o, t);
+    setHTML('s-body', `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h2 style="margin:0">#${o.number}</h2><span class="tag ${st[0]}">${st[1]}</span>${atRisk(o, t) ? '<span class="tag bad">at risk</span>' : ''}</div>
+      <div class="rows" style="margin-top:8px"><div><span>Customer</span><b>${esc(o.customer)}</b></div><div><span>Zone · area</span><b>${esc(o.zone)}</b></div>
+      <div><span>Window</span><b>Batch ${esc(P.batch)} · ${fmt(P.window[0])}–${fmt(P.window[1])}</b></div>
+      <div><span>Driver</span><b>${d ? `${esc(d.name)} · stop ${d.order.indexOf(P.orders.indexOf(o)) + 1}/${d.order.length}` : 'not assigned'}</b></div>
+      <div><span>ETA now</span><b>${ph === 'delivered' ? 'delivered ' + fmt(o.del) : e != null ? fmt(e) : '—'}</b></div>
+      <div><span>Customer can see the driver</span><b>${['out', 'next', 'arrived'].includes(ph) && stopsBefore(o, t) <= S.visibleN ? 'yes' : 'no'}</b></div>
+      <div><span>Order total</span><b>${naira(o.total)}</b></div><div><span>Items · weight</span><b>${o.items.length} · ${o.weight_kg} kg</b></div></div>
+      <h3>Timeline</h3><ul class="tl">${tlHTML(o)}</ul><h3>Items</h3>${itemsHTML(o, 12)}
+      <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap"><button class="btn" onclick="toast('Tracking link resent')">Resend link</button><button class="btn" onclick="toast('Link revoked (audited)')">Revoke link</button></div>`);
+  },
+  ops() {
+    side('ops', () => `<div class="lbl">Ops web app · operations view</div><h2>Batch ${esc(P.batch)} · Lagos</h2>
+      <div class="eta">${P.orders.length} ${REAL ? 'real' : 'synthetic'} orders · planned by ${esc(P.solver.engine)} in ${(P.solver.ms / 1000).toFixed(1)} s</div>
+      <div class="kpis" id="o-kpis" style="margin-top:10px"></div>
+      <h3>Drivers <span class="lbl" style="text-transform:none">· click a row to follow, ⟳ re-optimises live on Valhalla</span></h3><div id="o-drivers"></div>
+      <h3>Not placed</h3><div id="o-unplaced"></div><h3>Events</h3><div class="log" id="o-log"></div>`);
+    const delivered = P.orders.filter(o => o.del != null && t >= o.del).length, risk = P.orders.filter(o => atRisk(o, t)).length;
+    setHTML('o-kpis', [[P.drivers.filter(d => t >= P.depart && t < d.end).length, 'on a trip'], [delivered, 'delivered'], [risk, 'at risk'], [P.orders.filter(late).length, 'late (planned)']].map(([v, l], i) => `<div><b style="${i >= 2 && v ? 'color:var(--red)' : ''}">${v}</b><span>${l}</span></div>`).join(''));
+    setHTML('o-drivers', `<table class="t"><tr><th>Driver</th><th>Stops</th><th>km</th><th>Back</th><th>Late</th><th></th></tr>${P.drivers.map(d => { const done = d.order.filter(oi => t >= P.orders[oi].del).length, lt = d.order.filter(oi => late(P.orders[oi])).length; return `<tr data-d="${d.id}"><td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${d.color};margin-right:6px"></span><b>${esc(d.name)}</b> <span class="lbl" style="text-transform:none">${d.vehicle}${d.runs.length > 1 ? ' · re-optimised' : ''}</span></td><td>${done}/${d.order.length}</td><td>${d.km}</td><td>${fmt(d.end)}</td><td>${lt ? `<span class="tag bad">${lt}</span>` : '0'}</td><td><button class="btn" data-reopt="${d.id}" title="Re-optimise the remaining stops from the driver's current position (Valhalla optimized_route)" ${t < P.depart || d.order.filter(oi => P.orders[oi].arr > t).length < 2 ? 'disabled' : ''}>⟳</button></td></tr>`; }).join('')}</table>`);
+    setHTML('o-unplaced', P.orders.filter(o => o.unassigned).map(o => `<div class="rows"><div><span>#${o.number} · ${esc(o.zone)}</span><b><button class="btn" data-fit="${P.orders.indexOf(o)}">Try to fit (Valhalla)</button></b></div></div>`).join('') || '<p class="lbl" style="text-transform:none">Every order is on a trip.</p>');
+    setHTML('o-log', LOG.slice().reverse().map(l => `<div><b>${l.at}</b>${l.text}</div>`).join('') || '<p class="lbl" style="text-transform:none">Re-optimise a driver or fit an unplaced order to see live Valhalla calls here.</p>');
+    document.querySelectorAll('#o-drivers tr[data-d]').forEach(r => r.onclick = e => { if (e.target.closest('button')) return; sel.driver = +r.dataset.d; setView('driver'); });
+    document.querySelectorAll('[data-reopt]').forEach(b => b.onclick = () => reoptimise(P.drivers.find(d => d.id === +b.dataset.reopt)));
+    document.querySelectorAll('[data-fit]').forEach(b => b.onclick = () => tryFit(+b.dataset.fit));
+  },
+  admin() {
+    const SET = [['car', 'Car speed (Lagos daytime)', 'km/h', 8, 40, 1], ['bike', 'Motorbike speed', 'km/h', 8, 45, 1], ['svc', 'Service time per stop', 'min', 2, 15, 1], ['floor', 'Extra per floor (carry-to-floor)', 'min', 0, 4, 1], ['premium', 'Extra for premium delivery', 'min', 0, 6, 1], ['traffic', 'Traffic variability vs plan', '%', 0, 60, 5], ['visibleN', 'Customer sees the driver within', 'stops', 1, 6, 1], ['nearby', '“Driver nearby” message', 'min', 2, 20, 1], ['risk', 'At-risk threshold before window end', 'min', 0, 30, 5]];
+    side('admin', () => `<div class="lbl">Medusa admin · tracking settings</div><h2>Settings</h2>
+      <div class="eta">Every trip is re-timed from Valhalla’s road distances when you change these.</div>
+      ${SET.map(([k, l, u, a, b, st]) => `<div class="set"><div>${l}<small>${a}–${b} ${u}</small></div><div><input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}" value="${S[k]}"><div class="v" data-v="${k}">${S[k]} ${u}</div></div></div>`).join('')}
+      <div style="margin-top:10px"><button class="btn" id="a-reset">Reset to defaults</button></div><h3>Effect now</h3><div class="rows" id="a-eff"></div>`) && (() => {
+      document.querySelectorAll('#side input[data-k]').forEach(inp => inp.oninput = () => { const k = inp.dataset.k; S[k] = +inp.value; document.querySelector(`[data-v="${k}"]`).textContent = inp.value + ' ' + SET.find(s => s[0] === k)[2]; schedule(); render(); });
+      $('#a-reset').onclick = () => { Object.assign(S, DEF); sideCache.key = ''; schedule(); render(true); };
+    })();
+    const ends = P.drivers.filter(d => d.order.length).map(d => d.end);
+    setHTML('a-eff', [['Last driver back at the hub', fmt(Math.max(...ends))], ['Stops delivered after the window', P.orders.filter(late).length], ['Unplaced orders', P.orders.filter(o => o.unassigned).length], ['Average stop arrival', fmt(P.orders.filter(o => o.arr != null).reduce((a, o) => a + o.arr, 0) / P.orders.filter(o => o.arr != null).length)]].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join(''));
+  },
+};
+
+// ── live Valhalla actions ──
+async function reoptimise(d) {
+  const seg = activeSeg(d, t), t0 = seg && seg.type === 'stop' ? seg.t1 : t;
+  const pos = seg && seg.type === 'stop' ? [P.orders[seg.oi].lon, P.orders[seg.oi].lat] : driverPos(d, t);
+  const remaining = d.order.filter(oi => P.orders[oi].arr > t0 + 0.01);
+  if (remaining.length < 2) return toast('Fewer than two stops left: nothing to re-order.');
+  const before = (() => { let km = 0; for (const s of d.segs) { if (s.type !== 'drive' || segEnd(s) <= t0) continue; km += s.t0 < t0 ? (1 - (t0 - s.t0) / (s.t1 - s.t0)) * s.leg.km : s.leg.km; } return km; })();
+  try {
+    const locs = [{ lat: pos[1], lon: pos[0] }, ...remaining.map(oi => ({ lat: P.orders[oi].lat, lon: P.orders[oi].lon })), { lat: P.hub.lat, lon: P.hub.lon }];
+    const j = await api('optimized_route', { locations: locs, costing: d.vehicle === 'bike' ? 'motorcycle' : 'auto', units: 'kilometers' });
+    const order = j.trip.locations.slice(1, -1).map(l => remaining[l.original_index - 1]);
+    d.runs.push({ t0, stops: order, legs: j.trip.legs.map(l => prepLeg({ km: l.summary.length, shape: decode(l.shape) })) });
+    schedule(); d.km = +d.segs.filter(s => s.type === 'drive').reduce((a, s) => a + s.leg.km, 0).toFixed(1);
+    const after = j.trip.summary.length;
+    LOG.push({ at: fmt(t), text: `${esc(d.name)}: re-optimised ${remaining.length} remaining stops on Valhalla (optimized_route): ${before.toFixed(1)} → ${after.toFixed(1)} km${after < before - 0.05 ? ` (−${(before - after).toFixed(1)} km)` : ' (already optimal)'}. Drivers app gets the new order; customers whose ETA moves are told.` });
+    render(true);
+  } catch (e) { toast('Valhalla: ' + e.message); }
+}
+async function tryFit(oi) {
+  const o = P.orders[oi];
+  let best = null;
+  for (const d of P.drivers) for (const k of d.order) { const q = P.orders[k], dist = hav([q.lon, q.lat], [o.lon, o.lat]); if (!best || dist < best.dist) best = { d, dist }; }
+  if (!best) return;
+  const d = best.d, seg = activeSeg(d, t), t0 = Math.max(t, P.depart);
+  const startPos = t < P.depart ? [P.hub.lon, P.hub.lat] : seg && seg.type === 'stop' ? [P.orders[seg.oi].lon, P.orders[seg.oi].lat] : driverPos(d, t);
+  const remaining = d.order.filter(k => P.orders[k].arr > t0 + 0.01).concat([oi]);
+  try {
+    const locs = [{ lat: startPos[1], lon: startPos[0] }, ...remaining.map(k => ({ lat: P.orders[k].lat, lon: P.orders[k].lon })), { lat: P.hub.lat, lon: P.hub.lon }];
+    const j = await api('optimized_route', { locations: locs, costing: d.vehicle === 'bike' ? 'motorcycle' : 'auto', units: 'kilometers' });
+    const order = j.trip.locations.slice(1, -1).map(l => remaining[l.original_index - 1]);
+    const t0r = seg && seg.type === 'stop' && t >= P.depart ? seg.t1 : t0;
+    d.runs.push({ t0: t0r, stops: order, legs: j.trip.legs.map(l => prepLeg({ km: l.summary.length, shape: decode(l.shape) })) });
+    o.unassigned = false; schedule(); d.km = +d.segs.filter(s => s.type === 'drive').reduce((a, s) => a + s.leg.km, 0).toFixed(1);
+    LOG.push({ at: fmt(t), text: `#${o.number} (${esc(o.zone)}) inserted into ${esc(d.name)}’s trip with Valhalla optimized_route: arrives ${fmt(o.arr)}${late(o) ? ', <b>after the 12:00 window</b>: needs an earlier Island departure or a later window' : ', inside the window'}. ${d.name} back at ${fmt(d.end)}.` });
+    render(true);
+  } catch (e) { toast('Valhalla: ' + e.message); }
+}
+async function roadCheck() {
+  const o = P.orders[sel.order]; setHTML('s-road', 'Checking the delivery point on Valhalla…');
+  try {
+    const [loc] = await api('locate', { locations: [{ lat: o.lat, lon: o.lon }], costing: 'auto', verbose: true });
+    const e = loc.edges && loc.edges[0], names = e && e.edge_info && e.edge_info.names || [];
+    const cls = e && e.edge && e.edge.classification ? e.edge.classification.classification : 'road';
+    setHTML('s-road', `📍 Valhalla snaps this delivery point to <b>${esc(names.join(' / ') || 'an unnamed ' + cls + ' road')}</b> (${esc(cls)}). The location is approximated to the zone for this demo.`);
+  } catch (err) { setHTML('s-road', 'Valhalla lookup failed: ' + esc(err.message)); }
+}
+
+// ── shell ──
+function setView(v) {
+  view = v; sideCache.key = ''; lastFit = '';
+  document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  render(true);
+}
+function render(force) {
+  if (!P) return;
+  $('#clock').innerHTML = `${fmt(t)}<small>${playing ? (speed === 'auto' ? 'auto' : speed + '×') : 'paused'}</small>`;
+  if (document.activeElement !== $('#scrub')) $('#scrub').value = Math.round((t - START) / (END - START) * 1000);
+  VIEWS[view](); drawMap();
+}
+function rate() { if (speed !== 'auto') return +speed; return t < P.depart - 5 ? 600 : 90; }
+function loop(ts) {
+  const dt = lastTs ? Math.min(0.1, (ts - lastTs) / 1000) : 0; lastTs = ts;
+  if (playing && P) { t = Math.min(END, t + dt * rate() / 60); if (t >= END) playing = false; render(); }
+  requestAnimationFrame(loop);
+}
+$('#views').onclick = e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); };
+$('#speeds').onclick = e => { const b = e.target.closest('button'); if (b) { speed = b.dataset.s; document.querySelectorAll('#speeds button').forEach(x => x.classList.toggle('on', x === b)); } };
+$('#play').onclick = () => { playing = !playing; $('#play').textContent = playing ? '⏸' : '▶'; lastTs = 0; render(); };
+$('#restart').onclick = () => { t = START; playing = true; $('#play').textContent = '⏸'; render(true); };
+$('#scrub').oninput = e => { t = START + (+e.target.value / 1000) * (END - START); render(); };
+document.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.key === ' ') { e.preventDefault(); $('#play').click(); } const i = '12345'.indexOf(e.key); if (i >= 0) setView(['customer', 'driver', 'support', 'ops', 'admin'][i]); });
+document.querySelector('#speeds button').classList.add('on');
+
+(async () => {
+  const r = await fetch('/plan.json'); const j = await r.json();
+  if (!r.ok) { $('#side').innerHTML = `<p>${esc(j.error)}</p>`; return; }
+  P = j; REAL = !String(P.source || '').startsWith('synthetic');
+  P.drivers.forEach(d => { d.legs.forEach(prepLeg); d.runs = [{ t0: P.depart, stops: d.stops.slice(), legs: d.legs }]; });
+  schedule();
+  $('#batch-pill').textContent = `${REAL ? 'Real' : 'Synthetic'} batch · ${P.delivery_date} · Batch ${P.batch} · ${P.orders.length} orders`;
+  // Defaults: an Island order mid-trip on the busiest driver, and that driver.
+  const busiest = P.drivers.slice().sort((a, b) => b.order.length - a.order.length)[0];
+  sel.driver = busiest.id; sel.order = busiest.order[Math.min(3, busiest.order.length - 1)];
+  t = START; setView('customer');
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
