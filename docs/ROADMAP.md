@@ -20,6 +20,8 @@ To add, split or move a milestone, edit this table (a journey belongs to at most
 | M2 - Live tracking pilot | Customers watch the driver arrive with an ETA; drivers report location; logistics admins see the fleet; gift recipients track; health alerts on | J-02, J-04, J-05, J-07, J-10 | NFR-001 and FR-004 met in sim; the 10× scenario passes; 5-driver pilot in one Lagos zone | ~3 weeks (cumulative ~6) |
 | M3 - Hardening and Lagos rollout | Proof of delivery, ratings, exceptions and disputes; all Lagos drivers live | J-03, J-11, J-12 | All Lagos drivers live; OBJ- dashboards in place; security checks pass; rollout approved | ~2 weeks (cumulative ~8) |
 | M4 - Other regions (post-launch) | FCT, Port Harcourt, Ibadan by feature flag; deferred items | Deferred journeys | Region map data built; per-region flags; defined per release | After Lagos is stable |
+| M5 - Route planning | Logistics admins plan batches manually, with a solver draft, or automatically with sign-off; drivers follow an ordered route | J-13, J-15, J-16 | Solver plans beat zone auto-assignment in `pp-sim`; a shadow week with planners; assisted mode live in Lagos | ~3 weeks (cumulative ~11; the manual board can start alongside M3) |
+| M6 - Live re-routing | The system suggests or applies re-routes within guardrails during the day | J-14 | Suggestions within 60 s in chaos runs; guardrails hold; pilot in one Lagos zone | ~2–3 weeks (cumulative ~14) |
 
 ### M0 checklist
 This project spans existing repositories plus one new one (`pricepally-tracking`), so the template's monorepo items are adapted.
@@ -59,6 +61,14 @@ Ordered infrastructure → contract → servers → clients within each mileston
 | TASK-014 | Fleet map, silent drivers, at-risk lists | ops web app | FT-019, FT-020, FT-021 | FR-010 | TC-014 | M2 | TASK-011 | High | TBD |
 | TASK-015 | Grafana dashboards and alerts; fleet + viewers sim; 10× run | infra (pricepally-automation) / pricepally-tracking (sim) | FT-026, FT-027 | FR-013 | TC-015 10× load | M2 | TASK-011 | High | TBD |
 | TASK-016 | PoD photo, not available, reschedule, rating, replay | drivers app / tracking / storefront / admin (one task per app when planned) | FT-007, FT-008, FT-009, FT-014, FT-015, FT-018 | FR-005, FR-006, FR-008, FR-009 | TC-016 | M3 | TASK-013 | Medium | TBD |
+| TASK-017 | Plan tables, `route_sequence` and `route_plan_id`; `route-planning` module (draft, versions, publish through ops, audit) | pricepally-operations-backend | FT-032, FT-036 | FR-016, FR-019 | TC-017 publish is atomic | M5 | TASK-005 | High | TBD |
+| TASK-018 | Travel-time matrix endpoint (heuristic; Valhalla later) | pricepally-tracking (service) | FT-033 | FR-017 | TC-018 | M5 | TASK-011 | High | TBD |
+| TASK-019 | VROOM container behind `RouteSolver`; solver spike vs Rust `vrp` (ADR-014) | pricepally-tracking (solver) / infra | FT-033, FT-034 | FR-017 | TC-019 300 stops ≤ 30 s | M5 | TASK-018 | High | TBD |
+| TASK-020 | Planning board: manual mode, locks, re-optimise, compare, sign-off queue | ops web app | FT-032, FT-034, FT-035 | FR-016, FR-017, FR-018 | TC-020 | M5 | TASK-017 | High | TBD |
+| TASK-021 | Planning settings (CFG-24 to CFG-32) and permissions `routes.plan`, `routes.approve` | pp-2.0 | FT-043 | FR-018 | TC-002 settings bounds | M5 | TASK-002 | High | TBD |
+| TASK-022 | Ordered route and re-ordering with a reason | drivers app | FT-037 | FR-019 | TC-012 device matrix | M5 | TASK-017 | High | TBD |
+| TASK-023 | Planning scenarios and plan-vs-actual report | pricepally-tracking (sim) / ops web app | FT-042, FT-044 | FR-021 | TC-023 comparison report | M5 | TASK-019 | Medium | TBD |
+| TASK-024 | Re-route triggers, suggestions, guardrails, auto-apply; route-update acknowledgement; vehicle-issue button | pricepally-operations-backend / pricepally-tracking / ops web app / drivers app (one task per app when planned) | FT-038, FT-039, FT-040, FT-041 | FR-020 | TC-024 chaos runs | M6 | TASK-020 | Medium | TBD |
 
 ## Planning rules
 - Plan only the next useful milestone in detail. FEATURES.md is the whole map; tasks are created only for the next slice.

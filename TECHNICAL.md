@@ -2,8 +2,8 @@
 
 Status: Draft | Owner: Tech Lead, Tech Team Lead | Version: 0.1 | Last updated: 2026-12-01
 Product: Product Lead | Sponsor: Company Lead
-References: pricepally-logistics-proposal.md (§4–§8, §13–§16), PRODUCT.md (FT-, FR-, NFR-, BR-), BUSINESS.md (DEC-, RISK-)
-<!-- review:focus OD-01, OD-02, OD-03, OD-04, OD-05 -->
+References: pricepally-logistics-proposal.md (§4–§8, §9.6, §13–§16), PRODUCT.md (FT-, FR-, NFR-, BR-), BUSINESS.md (DEC-, RISK-)
+<!-- review:focus OD-01, OD-02, OD-03, OD-04, OD-05, OD-07 -->
 
 ## How this file works
 This is the technical view of the proposal. It follows the project template `docs/TECHNICAL.md`.
@@ -65,6 +65,9 @@ The Tech Lead and Tech Team Lead jointly own every component. Day to day, the **
 | `pp-sim` | `pricepally-tracking/sim` | Tool | TypeScript (Rust load modes if needed), k6 | CI, staging | FR-013 |
 | Map data | `pricepally-tracking/regions` + S3 | Static assets | PMTiles, osmium; Valhalla tiles later | S3 / nginx | FR-003 |
 | Valhalla (deferred) | container | Service | Valhalla | Scenario B instance | FR-004 (only if heuristic misses target) |
+| Route planning (M5–M6) | `pricepally-operations-backend` → `src/modules/route-planning` | Server/API (module) | NestJS 10, TypeScript | Ops server | FR-016–FR-021 |
+| Route solver (M5) | container | Service | VROOM behind `RouteSolver` (Rust `vrp` evaluated, ADR-014) | Tracking host (Scenario A or B) | FR-017 |
+| Planning board (M5–M6) | Ops web app | Web client | Same as the fleet map | Existing | FR-016, FR-018, FR-020 |
 | Infrastructure | `pricepally-automation` | Infrastructure | Terraform modules (`ec2`), compose, Promtail | AWS us-east-1 | — |
 
 ## Modules (tracking-service)
@@ -81,6 +84,8 @@ The Tech Lead and Tech Team Lead jointly own every component. Day to day, the **
 | staff-api | Support widget, fleet, replay (audited) | Redis, Postgres, ops auth | FR-009, FR-010 |
 | history | Partitioned `location_sample`, `stop_result`; retention job | Postgres | FR-009, BR-02 |
 | metrics | `/health`, `/metrics` for the existing Grafana | — | FR-013 |
+| matrix | Travel-time and distance matrix for the route solver (heuristic; Valhalla later) | eta, settings | FR-017 |
+| reroute-triggers | Detect at-risk stops, silent or stranded drivers and running-behind trips; notify ops route planning | eta, geofence, trip-sync | FR-020 |
 
 ## Domain and data model
 **Hot state** (Redis: ops Redis in Scenario A, own Redis in B):
@@ -100,6 +105,13 @@ The Tech Lead and Tech Team Lead jointly own every component. Day to day, the **
 - Settings live in Medusa `pp-settings`.
 - Tokens are stateless (HMAC), so there is no token table.
 
+**Route planning** (ops Postgres, owned by ops; proposal §9.6):
+- `route_plan`: region, delivery date, batch, version, mode, status (draft · pending sign-off · published · superseded), solver, objective, KPIs, created by, approved by and when, published at.
+- `route_plan_trip`: plan, driver, vehicle, planned km and minutes, load.
+- `route_plan_stop`: trip, `shipment_ref`, sequence, planned arrival, locked, reason if unplaced.
+- `reroute_suggestion`: trigger, proposed changes, ETA and km impact, decision, decided by.
+- `combine_orders_list` gains `route_sequence` and `route_plan_id`; `batch_sequence_number` keeps labelling bags.
+
 **Keys** use a generic `shipment_ref` (`order:<id>` now; `po:`, `partner:`, `farm:` later; proposal §17.3).
 
 ## API and integrations
@@ -116,6 +128,12 @@ The Tech Lead and Tech Team Lead jointly own every component. Day to day, the **
 | API-009 | `GET/PUT /admin/tracking-settings` (Medusa) | Settings by group, region and overrides; `effective_from` | Admin + `tracking.settings.write`; audited; schema bounds | FR-011 |
 | API-010 | Partners gateway `GET /api/v1/orders/:id` (+ `?external_reference=`) | Adds a `tracking` object (milestone, ETA, link) | Existing HMAC partner auth and scopes | FR-012 |
 | API-011 | Partner status webhooks (outbound) | Milestone changes | Signed with the partner secret; timestamp + replay window; retries | FR-012 |
+| API-012 | `POST /v1/orders/{order_id}/tracking/revoke` | → new token issued on request | Ops token + role; audited | FR-009 |
+| API-013 | Ops GraphQL `createRoutePlan(region, date, batch, mode)`, `updateRoutePlan(id, moves, locks)`, `reoptimiseRoutePlan(id)` | → plan with trips, KPIs and unplaced stops | Ops token + `routes.plan`; audited | FR-016, FR-017 |
+| API-014 | Ops GraphQL `approveRoutePlan(id)`, `publishRoutePlan(id)` | → published plan version | Ops token + `routes.approve`; one transaction | FR-018, FR-019 |
+| API-015 | Ops GraphQL `rerouteSuggestions(region, batch)`, `decideReroute(id, accept/reject)` | → suggestions with ETA and km impact | Ops token + `routes.plan`; audited | FR-020 |
+| API-016 | `POST /v1/internal/matrix` (tracking-service) | `{ points[], vehicle, depart_at }` → time and distance matrix | Service credential; internal network | FR-017 |
+| API-017 | Drivers app trip payload: `route_sequence`, `route_version`; `POST` route acknowledgement and vehicle issue | Ordered trip; ack | Ops token (driver) | FR-019, FR-020 |
 
 ### API contracts
 | Provider | Contract | Consumers | Consumer auth | Compatibility rule |
@@ -159,6 +177,15 @@ Operational policies with several valid options are settings (proposal §4.9).
 | CFG-21 | Tracking link expiry after delivery | 1–168 h | 24 h |
 | CFG-22 | Driver data stipend (reporting only) | off · ₦ per active day | off |
 | CFG-23 | Partner tracking / webhooks per partner | on/off; event list | off |
+| CFG-24 | Planning mode per region and batch | manual · assisted · automated | manual, then assisted after the simulation comparison |
+| CFG-25 | Sign-off for automated plans; deadline; fallback if unsigned | required · review window · none; 10–120 min before departure; publish · keep previous · alert only | required; 45 min; keep previous |
+| CFG-26 | Planning run time | at batch cut-off · N min before departure | at cut-off |
+| CFG-27 | Objective weights | on time · driving time and distance · balance · stability | on time first |
+| CFG-28 | Driver zone mappings; max stops and trip duration per vehicle type; vehicle capacity | hard · soft; numbers per vehicle type | soft; from today's averages |
+| CFG-29 | Re-routing mode | off · suggest · auto within guardrails | suggest |
+| CFG-30 | Re-routing guardrails | freeze 0–60 min; max re-routes per trip per hour 0–6; minimum benefit 0–30 min; cross-driver approval on · off | 15 min; 2; 10 min; on |
+| CFG-31 | Driver may re-order own stops | allowed · with a reason · not allowed | with a reason |
+| CFG-32 | Route-update acknowledgement timeout | 1–15 min | 5 min |
 
 ## Infrastructure
 - **Scenario A** (ops server has spare capacity): tracking added to the `ops-prod` compose (capped at 0.5 CPU / 256 MB); `nginx-proxy` labels; ops Redis pub/sub; logs via the existing Promtail.
@@ -175,6 +202,7 @@ Operational policies with several valid options are settings (proposal §4.9).
 | AWS S3 | tracking page | PMTiles and PoD photos | Existing | Negligible | — |
 | OpenStreetMap / Protomaps builds | map data | Base map | Free (ODbL) | $0 | Attribution required (BR-10) |
 | Valhalla (deferred) | eta | Routing | Open source (MIT) | $0 + host RAM | — |
+| VROOM (M5) | route planning | Route solver | Open source (BSD-2) | $0 + tens of MB of RAM | Behind `RouteSolver`; Rust `vrp` (Apache-2.0) is the alternative |
 | MapLibre GL | tracking page, fleet map | Map rendering | Open source (BSD) | $0 | — |
 | WhatsApp / SMS providers (existing) | Medusa notifications | Messages | Existing contracts | Per message; the largest variable cost at scale | Channel matrix (CFG-08) limits spend |
 | Firebase Cloud Messaging (existing) | push | Push notifications | Free | $0 | — |
@@ -225,6 +253,7 @@ Operational policies with several valid options are settings (proposal §4.9).
 | Driver pings/s | ~8–10 | ~80–100 | ~800–1,000 |
 | Snapshot requests/s (after micro-cache) | ~60 | ~600 | ~6,000 |
 | History storage (30 days) | < 0.5 GB | ~2–3 GB | ~20–25 GB |
+| Route plan per batch (solve time) | ~124 stops, seconds | ~1,200 stops, < 30 s | ~12,000 stops, partitioned, ≤ 2 min |
 | Hosting | 1 capped container or small instance | 0–1 small instance | ~3 small instances (Rust); more Node processes if TypeScript |
 
 ## Testing and simulation
@@ -241,6 +270,7 @@ Operational policies with several valid options are settings (proposal §4.9).
   - L3: always-on staging day
   - L4: 10× and 100× load runs before each scale step
 - **Contract tests** against `openapi.yaml` for every consumer.
+- **Planning scenarios** in `pp-sim`: solver vs zone auto-assignment vs manual plans on production-shaped days (km, on-time, balance), and chaos runs (breakdowns, not available, late additions) for re-routing guardrails.
 - **Android device matrix:** the top 5–6 driver phone models, including Tecno, Infinix and itel, for background survival (proposal §8.1).
 - **AI-assisted code** passes the same contract and simulation tests. Authentication, signing, privacy rules, RBAC, infrastructure and migrations are human-written or line-by-line reviewed (proposal §14.5).
 
@@ -258,6 +288,11 @@ Operational policies with several valid options are settings (proposal §4.9).
 | ADR-009 | Hosting Scenario A or B chosen by the two-week measurement | Evidence over guesswork; B is likely | Proposed |
 | ADR-010 | Generic `shipment_ref` keys and stop type / direction from day one | Keeps EVO-2/EVO-3 open at no cost | Proposed |
 | ADR-011 | Tracking page as a route in the existing Next.js storefront | One customer web codebase; shared auth; existing stack | Proposed |
+| ADR-012 | Repository layout: one new `pricepally-tracking` repository (contract, Rust service, `pp-sim`, regions); all other changes in the existing repositories | A monorepo migration isn't justified for one service | Proposed |
+| ADR-013 | Infrastructure as code: Terraform in `pricepally-automation`, reusing the `ec2` module | Already used for the ops and Medusa hosts | Proposed |
+| ADR-014 | Route solver: VROOM (one stateless container) behind a `RouteSolver` interface; the Rust `vrp` solver is evaluated in a Phase 0 spike | Mature, fast and self-hosted at $0; the interface keeps a switch to Rust cheap | Proposed |
+| ADR-015 | Route planning lives in the ops backend; route order is a new `route_sequence` (not `batch_sequence_number`); plans are versioned | Ops stays the authority for assignment (BR-01, BR-11); bag labels don't change | Proposed |
+| ADR-016 | Graduated automation: manual → assisted → automated with sign-off, each step a setting gated by simulation and acceptance rate | Builds trust; reversible without a release | Proposed |
 
 ## Work breakdown
 Ordered infrastructure → contract → servers → clients within each milestone.
@@ -280,6 +315,14 @@ Ordered infrastructure → contract → servers → clients within each mileston
 | TASK-014 | Fleet map, silent drivers, at-risk | ops web app | FT-019, FT-020 | M2 | TASK-011 |
 | TASK-015 | Grafana dashboards and alerts; fleet + viewers sim; 10× run | infra / pp-sim | FT-026, FT-027 | M2 | TASK-011 |
 | TASK-016 | PoD photo, not available, reschedule, rating, replay | drivers app / tracking / storefront / admin | FT-007–FT-009, FT-014, FT-015, FT-018 | M3 | TASK-013 |
+| TASK-017 | Plan tables and `route-planning` module; publish through ops | ops backend | FT-032, FT-036 | M5 | TASK-005 |
+| TASK-018 | Travel-time matrix endpoint | tracking (Rust) | FT-033 | M5 | TASK-011 |
+| TASK-019 | VROOM container behind `RouteSolver`; solver spike (ADR-014) | solver / infra | FT-033, FT-034 | M5 | TASK-018 |
+| TASK-020 | Planning board: manual mode, locks, compare, sign-off queue | ops web app | FT-032, FT-034, FT-035 | M5 | TASK-017 |
+| TASK-021 | Planning settings CFG-24 to CFG-32; permissions | Medusa | FT-043 | M5 | TASK-002 |
+| TASK-022 | Ordered route; re-ordering with a reason | drivers app | FT-037 | M5 | TASK-017 |
+| TASK-023 | Planning scenarios; plan-vs-actual report | pp-sim / ops web app | FT-042, FT-044 | M5 | TASK-019 |
+| TASK-024 | Re-routing: triggers, suggestions, guardrails, acknowledgement, vehicle issue | ops backend / tracking / ops web app / drivers app | FT-038–FT-041 | M6 | TASK-020 |
 
 ## Open decisions
 | ID | Question | Decided by |
@@ -289,6 +332,7 @@ Ordered infrastructure → contract → servers → clients within each mileston
 | OD-03 | Ops Postgres: RDS or a container on the ops server? This decides where history lives in Scenario B | Tech Lead, Tech Team Lead |
 | OD-04 | Partners gateway: where is it deployed? (its deployment doc is a TODO) | Tech Lead, Tech Team Lead |
 | OD-05 | Rust capacity for M2: available or upskilled in time? If not, TypeScript carries M2 (ADR-002) | Tech Lead, Tech Team Lead |
+| OD-07 | Route solver: VROOM or the Rust `vrp` solver? Decide with a spike on production-shaped batches (ADR-014) | Tech Lead, Tech Team Lead |
 
 ## Approval
 The Tech Lead and Tech Team Lead approve the architecture and ADRs; the Product Lead reviews settings defaults and product-facing trade-offs. Verdicts are recorded in the review tool (index.html) and submitted as pull requests to `bankole-pally/pricepally-logistics-proposal` (`docs/reviews/`; see README.md). After approval, `docs/TECHNICAL.md` is the working copy.

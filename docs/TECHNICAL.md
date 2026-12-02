@@ -3,7 +3,7 @@
 Status: Draft | Owner: Tech Lead, Tech Team Lead | Version: 0.1 | Last updated: 2026-12-01
 Product: Product Lead | Sponsor: Company Lead
 References: FEATURES.md, PRD.md, ROADMAP.md, ../TECHNICAL.md (proposal view), ../pricepally-logistics-proposal.md §4–§8, §13–§16
-<!-- review:focus OD-01, OD-02, OD-03, OD-04, OD-05 -->
+<!-- review:focus OD-01, OD-02, OD-03, OD-04, OD-05, OD-07 -->
 
 The original template is kept in `templates/TECHNICAL.md`. ADR IDs here match `../TECHNICAL.md`; the template's ADR-001 (repository tooling) and ADR-002 (infrastructure as code) are ADR-012 and ADR-013.
 
@@ -60,6 +60,9 @@ One row per repository or deployable that changes. The Tech Lead and Tech Team L
 | Drivers app changes | Drivers app (outside this folder) | Mobile client | React Native (assumed, OD-02), `expo-location` + `expo-task-manager`; Android 8+ | Google Play / App Store | Tech Team Lead | FR-006, FR-008 |
 | Partners tracking | `pricepally-partners` gateway | Server/API | NestJS | To confirm (OD-04) | Tech Lead | FR-012 |
 | Valhalla (deferred) | container | Service | Valhalla | Scenario B instance | Tech Lead | FR-004 (only if the heuristic misses target) |
+| route planning (M5–M6) | `pricepally-operations-backend` → `src/modules/route-planning` | Server/API (module) | NestJS 10, TypeScript | Ops server | Tech Lead | FR-016–FR-021 |
+| route solver (M5) | `pricepally-tracking` → `solver/` (container) | Service | VROOM behind `RouteSolver`; Rust `vrp` evaluated (ADR-014) | Tracking host (Scenario A or B) | Tech Lead | FR-017 |
+| planning board (M5–M6) | Ops web app | Web client | Same as the fleet map | Existing | Tech Team Lead | FR-016, FR-018, FR-020 |
 | infra | `pricepally-automation` | Infrastructure | Terraform (`ec2` module), Docker Compose, Promtail (ADR-013) | AWS us-east-1 | Tech Lead | — |
 
 ## Local development
@@ -94,6 +97,9 @@ Defaults that avoid the usual clashes on a developer machine; change them only w
 | pp-2.0 | tracking subscribers | Sign tracking tokens on order placement; add `tracking_url` to templates; handle tracking events | pp-settings, notification modules | FR-001, FR-004 |
 | pp-2.0 | tracking settings | Config types, schemas with bounds, admin page, audit | pp-settings, pp-rbac, pp-audit-log, pp-feature-flag | FR-011 |
 | ops backend | status publisher | Publish stage and assignment changes (pub/sub in Scenario A, signed webhook in B) | BullMQ, Redis | FR-002 |
+| ops backend | route-planning | Plans, versions, sign-off, publish through ops, re-route suggestions, audit | solver, matrix, settings | FR-016–FR-021 |
+| tracking-service | matrix | Travel-time and distance matrix for the solver | eta, settings | FR-017 |
+| tracking-service | reroute-triggers | Detect at-risk, silent or stranded and running-behind trips; notify route planning | eta, geofence, trip-sync | FR-020 |
 
 ## Domain and data model
 Built from the resources in FEATURES.md. Stored resources map to the owner systems below; derived resources are computed by the tracking-service.
@@ -117,6 +123,13 @@ Built from the resources in FEATURES.md. Stored resources map to the owner syste
 - Settings live in Medusa `pp-settings` (R-10).
 - Tokens are stateless (HMAC), so there is no token table.
 
+**Route planning** (ops Postgres, owned by ops; proposal §9.6):
+- `route_plan`: region, delivery date, batch, version, mode, status (draft · pending sign-off · published · superseded), solver, objective, KPIs, created by, approved by and when, published at.
+- `route_plan_trip`: plan, driver, vehicle, planned km and minutes, load.
+- `route_plan_stop`: trip, `shipment_ref`, sequence, planned arrival, locked, reason if unplaced.
+- `reroute_suggestion`: trigger, proposed changes, ETA and km impact, decision, decided by.
+- `combine_orders_list` gains `route_sequence` and `route_plan_id`; `batch_sequence_number` keeps labelling bags.
+
 **Keys** use a generic `shipment_ref` (`order:<id>` now; `po:`, `partner:`, `farm:` later; ADR-010).
 
 **Roles and permissions** come from the users in FEATURES.md: `customer experience` (U-05) and `logistics admin` (U-04) are existing ops roles; `tracking.settings.write` is a new `pp-rbac` permission for U-07.
@@ -136,6 +149,11 @@ Built from the resources in FEATURES.md. Stored resources map to the owner syste
 | API-010 | Partners gateway `GET /api/v1/orders/:id` (+ `?external_reference=`) | Adds a `tracking` object (milestone, ETA, link) | Existing HMAC partner auth and scopes | FR-012 |
 | API-011 | Partner status webhooks (outbound) | Milestone changes | Signed with the partner secret; timestamp + replay window; retries | FR-012 |
 | API-012 | `POST /v1/orders/{order_id}/tracking/revoke` | → new token issued on request | Ops token + role; audited | FR-009 |
+| API-013 | Ops GraphQL `createRoutePlan(region, date, batch, mode)`, `updateRoutePlan(id, moves, locks)`, `reoptimiseRoutePlan(id)` | → plan with trips, KPIs and unplaced stops | Ops token + `routes.plan`; audited | FR-016, FR-017 |
+| API-014 | Ops GraphQL `approveRoutePlan(id)`, `publishRoutePlan(id)` | → published plan version | Ops token + `routes.approve`; one transaction | FR-018, FR-019 |
+| API-015 | Ops GraphQL `rerouteSuggestions(region, batch)`, `decideReroute(id, accept/reject)` | → suggestions with ETA and km impact | Ops token + `routes.plan`; audited | FR-020 |
+| API-016 | `POST /v1/internal/matrix` (tracking-service) | `{ points[], vehicle, depart_at }` → time and distance matrix | Service credential; internal network | FR-017 |
+| API-017 | Drivers app trip payload: `route_sequence`, `route_version`; `POST` route acknowledgement and vehicle issue | Ordered trip; ack | Ops token (driver) | FR-019, FR-020 |
 
 **Integrations:**
 - **Timeouts:** 2 s to Medusa and the ops backend; settings and stops are served from cache when they are slow.
@@ -176,6 +194,7 @@ Built from the resources in FEATURES.md. Stored resources map to the owner syste
 | OpenStreetMap / Protomaps builds | map data | Base map | Free (ODbL) | $0 | Attribution required (BR-10) |
 | MapLibre GL | tracking page, fleet map | Map rendering | Open source (BSD) | $0 | — |
 | Valhalla (deferred) | eta | Routing | Open source (MIT) | $0 + host RAM | — |
+| VROOM (M5) | route planning | Route solver | Open source (BSD-2) | $0 + tens of MB of RAM | Behind `RouteSolver`; Rust `vrp` (Apache-2.0) is the alternative |
 | WhatsApp / SMS providers (existing) | Medusa notifications | Messages | Existing contracts | Per message; the largest variable cost at scale | Channel matrix (CFG-08) limits spend |
 | Firebase Cloud Messaging (existing) | push | Push notifications | Free | $0 | — |
 | `react-native-background-geolocation` | drivers app | Background location, only if `expo-location` proves unreliable | Paid licence for Android release builds | One-off licence | Optional (OD-02) |
@@ -218,7 +237,7 @@ Built from the resources in FEATURES.md. Stored resources map to the owner syste
 | TM-11 | Ops-token verification key exposure | Held in the host secret store or an env file outside git; rotation procedure; tracking verifies but never issues tokens |
 
 ## Admin-configurable settings
-Operational policies with several valid options are settings in Medusa `pp-settings`, not code. They are validated against schemas with bounds, can be overridden by region, zone, batch, partner or vehicle, are audited and permission-gated, and can be scheduled. The full catalogue (CFG-01 to CFG-23, with options and defaults) is in `../TECHNICAL.md`; the Product Lead reviews the defaults (PRD.md OD-02).
+Operational policies with several valid options are settings in Medusa `pp-settings`, not code. They are validated against schemas with bounds, can be overridden by region, zone, batch, partner or vehicle, are audited and permission-gated, and can be scheduled. The full catalogue (CFG-01 to CFG-32, with options and defaults, including planning and re-routing CFG-24 to CFG-32) is in `../TECHNICAL.md`; the Product Lead reviews the defaults (PRD.md OD-02).
 
 ## Technical decisions
 | ID | Decision | Rationale | Status |
@@ -236,6 +255,9 @@ Operational policies with several valid options are settings in Medusa `pp-setti
 | ADR-011 | Tracking page as a route in the existing Next.js storefront | One customer web codebase; existing stack | Proposed |
 | ADR-012 | Repository layout: one new `pricepally-tracking` repository (contract, Rust service, `pp-sim`, regions); all other changes in the existing repositories | A monorepo migration isn't justified for one service; the contract repository keeps consumers in step | Proposed |
 | ADR-013 | Infrastructure as code: Terraform in `pricepally-automation`, reusing the `ec2` module | Already used for the ops and Medusa hosts; one state and one review path | Proposed |
+| ADR-014 | Route solver: VROOM (one stateless container) behind a `RouteSolver` interface; the Rust `vrp` solver is evaluated in a Phase 0 spike | Mature, fast and self-hosted at $0; the interface keeps a switch to Rust cheap | Proposed |
+| ADR-015 | Route planning lives in the ops backend; route order is a new `route_sequence` (not `batch_sequence_number`); plans are versioned | Ops stays the authority for assignment (BR-01, BR-11); bag labels don't change | Proposed |
+| ADR-016 | Graduated automation: manual → assisted → automated with sign-off, each step a setting gated by simulation and acceptance rate | Builds trust; reversible without a release | Proposed |
 
 ## Open decisions and approval
 | ID | Question | Decided by |
@@ -245,6 +267,7 @@ Operational policies with several valid options are settings in Medusa `pp-setti
 | OD-03 | Ops Postgres: RDS or a container on the ops server? This decides where history lives in Scenario B | Tech Lead, Tech Team Lead |
 | OD-04 | Partners gateway: where is it deployed? (its deployment doc is a TODO) | Tech Lead, Tech Team Lead |
 | OD-05 | Rust capacity for M2: available or upskilled in time? If not, TypeScript carries M2 (ADR-002) | Tech Lead, Tech Team Lead |
+| OD-07 | Route solver: VROOM or the Rust `vrp` solver? Decide with a spike on production-shaped batches (ADR-014) | Tech Lead, Tech Team Lead |
 
 | Role | Name | Approves | Revision | Date |
 |---|---|---|---|---|

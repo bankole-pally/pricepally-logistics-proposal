@@ -35,6 +35,7 @@ So customers, support and management are all working without visibility.
 - a customer tracking link and page: milestones, promised window, live driver map, ETA, "driver nearby" alerts and proof of delivery
 - a support view and an operations live map
 - driver location reporting in the existing drivers app
+- **route planning** for logistics admins, manual, assisted or automated with optional sign-off, and **live re-routing** during the day (§9.6)
 
 There is **one new service**, ₦0 map-API spend, and **no new infrastructure up to ~10× today's volume**.
 
@@ -51,6 +52,8 @@ There is **one new service**, ₦0 map-API spend, and **no new infrastructure up
 | Milestone tracking | **~3 weeks** |
 | Live tracking pilot | **~6 weeks** |
 | Lagos-wide hardened release | **~8 weeks** |
+| Route planning (manual, assisted, automated with sign-off) | **~11 weeks** |
+| Live re-routing | **~14 weeks** |
 | Other regions | rolled out by feature flag |
 
 **Success measures (§1.6):**
@@ -59,12 +62,14 @@ There is **one new service**, ₦0 map-API spend, and **no new infrastructure up
 - tracking link opened on ≥ 60% of orders
 - "where is my order?" contacts −50%
 - ETA p80 error ≤ 10 minutes
+- once route planning is live: distance per drop −15% and planner time per batch −70%
 
 **Decisions requested (§1.8):**
 - approve the build route and the Phase 0–2 scope
 - pick the hosting scenario after a two-week measurement
 - confirm the driver data/consent policy
 - provide access to support-channel data for the baseline
+- approve route planning and re-routing (§9.6) and its graduated rollout: manual → assisted → automated with sign-off
 
 **Operational policy choices are not hard-coded.** Gift notifications, rescheduling rules, driver contact, proof-of-delivery requirements, refresh rates and the like are **admin-configurable settings** (§4.9), so operations can tune them without code changes.
 
@@ -89,8 +94,10 @@ There is **one new service**, ₦0 map-API spend, and **no new infrastructure up
   | **New (essential)** | **tracking-service**: driver location ingest, latest-position cache, ETA, "driver nearby" detection, public tracking snapshot endpoint | **1 deployable.** Phase 1 in **TypeScript** (inside the ops backend repo, run as its own process). From Phase 2 the hot path is in **Rust (recommended)** (§4.6) |
   | **New (essential, files only)** | **Region-scoped map tiles** (PMTiles), served as static files from existing nginx / S3 | No server |
   | **New (deferred until needed)** | **Routing engine** (Valhalla, one container, region-scoped) for road-accurate ETA | Added in Phase 2 if heuristic ETA misses its target |
+  | **New (Phase 4)** | **Route solver** (VROOM, one stateless container) called by a new `route-planning` module in the ops backend | Manual planning needs no solver; assisted and automated planning and re-routing use it (§9.6) |
   | **Reused** | Ops backend (milestones, assignment, proof of delivery, auth), ops Postgres + Redis, Medusa (notifications, tracking-link signing, Nominatim reverse-geocode), storefront (tracking page), ops web app (live map), Medusa admin (support widget), drivers app | Existing |
 - **No new message bus, database server, cache server, standalone console or observability stack.**
+- **Route planning and re-routing (§9.6).** Logistics admins plan each batch manually on a planning board, with a solver's draft (assisted), or automatically with optional sign-off; during the day the system suggests or applies re-routes within guardrails. The mode is an admin setting per region and batch. It lives in the ops backend, which stays the authority for assignment.
 - **Customer updates use adaptive HTTP polling** of a ~300-byte JSON snapshot: 3 s when the driver is near, 15 s while out for delivery, 60 s before dispatch, paused when the tab is hidden. It's stateless, cacheable and fits the existing `nginx-proxy`. **The driver sends location every 5 s**, or **every 3 s only while their next customer is actually watching** (demand-driven).
 - **Estimated footprint:**
   - **1×–10×:** one extra container (~50–150 MB RAM) on existing infrastructure, plus Valhalla (<1 GB) when added.
@@ -137,6 +144,8 @@ A SaaS gets a generic driver-on-a-map view live slightly faster. But Pricepally'
 **Takeaway:**
 - SaaS saves about **2–4 calendar weeks** on a *generic* live map, and nothing once Pricepally-specific needs are included.
 - The homegrown route's **milestone-only release (~3–5 weeks) ships customer value sooner** than any SaaS live map, because it needs no driver-app or vendor changes.
+
+**Route planning and re-routing (§9.6).** Most delivery SaaS tools include route optimisation, which narrows the gap on that feature. Homegrown, it adds **~5–6 weeks** (AI-accelerated) after the Lagos rollout: a planning board, a self-hosted VROOM solver and live re-routing. That is still less than the SaaS integration and parity work above, and it plans what a generic tool can't: Pricepally's batches A–D, the existing zone assignments, carry-to-floor service times, gift and premium priority, and sign-off rules owned by operations. SaaS route optimisation is also billed per task or route (e.g. Tookan ~$0.12 per task extra, §1.2).
 
 ### 1.2 Running cost: subscriptions vs self-hosted
 
@@ -204,6 +213,10 @@ None of these describes Pricepally today.
 | ETA accuracy (next stop) | No ETA today | **p80 error ≤ 10 min** | `stop_result` |
 | Delivery rating response / score | Post-order feedback: 81 submitted vs 243 skipped (**25%** response), average **4.4** | ≥ 30% response, ≥ 4.5 average | tracking page rating |
 | Driver location coverage while on trip | — | ≥ 95% of on-trip minutes with fresh location | tracking-service metrics |
+| Planner time per batch | Not measured (Phase 0 baseline) | **−70%** | route-planning audit |
+| Distance per drop | Not measured (no routes today) | **−15%** against zone auto-assignment | `pp-sim`, then planned vs actual km |
+| Plans accepted without edits | — | **≥ 80%** before Automated mode is switched on | route-planning audit |
+| Stops delivered in the planned order | — | **≥ 85%** | `stop_result` vs `route_plan_stop` |
 
 **Benefits model.** Fill these with the Phase 0 baselines:
 - **Support time saved** = "where is my order?" contacts avoided × minutes per contact × support cost per minute.
@@ -212,6 +225,7 @@ None of these describes Pricepally today.
 - **Batch B recovery:** lifting B from 43% to ≥ 75% on-time removes the most frequent broken promise. B carries ~21% of orders.
 - **Operational insight:** cost per drop, drops per driver-hour and fleet utilisation. These don't exist today, and they are the basis of the logistics business (§17.6).
 - **Avoided SaaS spend:** §1.2.
+- **Route planning:** km saved × cost per km (fuel, maintenance), plus driver hours and planner hours saved per batch. Fewer late stops feed the on-time and retention benefits above.
 
 **Customer expectation.** Lagos customers already get live tracking from ride-hailing and food-delivery apps. For a grocery service with 46-item baskets and half-day windows, "where is my order?" is the most common anxiety. Tracking turns it into a self-service answer.
 
@@ -231,6 +245,9 @@ None of these describes Pricepally today.
 | Scope creep into a full logistics suite | Medium | Medium | Lean scope with triggers (§4.1, §17.4), MVP table (§9.1) |
 | Dependency delays (drivers-app releases, partners API merge) | Medium | Medium | Phase 1 needs neither; feature flags per region and per partner |
 | OSM map gaps in estates | Medium | Low | Learned delivery points; contribute fixes back to OSM |
+| Bad delivery locations produce bad routes | High | Medium | Pin-drop, learned delivery points; the solver lists stops it can't place with the reason instead of guessing (§9.6) |
+| Planners or drivers don't trust automated plans | Medium | High | Graduated rollout (manual → assisted → automated with sign-off), KPIs shown against today's assignment, locks, adherence reports (§9.6) |
+| Re-routing churn confuses drivers | Medium | Medium | Freeze window, cap on re-routes per hour, minimum benefit, driver acknowledgement, cross-driver moves need approval (§9.6) |
 
 ### 1.8 Decisions requested
 
@@ -239,6 +256,7 @@ None of these describes Pricepally today.
 3. **Driver policy:** approve on-trip-only location collection, the driver consent text, and whether to offer a **data stipend**. The amount is configurable (§8.2, §4.9). *Policy: Product Lead. Stipend budget: Company Lead.*
 4. **Baseline access:** give read-only access to the support channels (WhatsApp Business / phone / CRM tags) and the ops database, to establish the "where is my order?" and failed-attempt baselines in Phase 0. *Access: Company Lead. Baseline: Product Lead.*
 5. **Defaults for the configurable policies** (§4.9). Every option ships with a sensible default and can be changed in admin later, so this only needs a quick review, not a blocking decision. *Product Lead.*
+6. **Route planning and re-routing** (§9.6): approve the scope (Phases 4–5) and the graduated rollout, manual → assisted → automated with sign-off. *Scope: Product Lead, endorsed by the Company Lead. Solver choice: Tech Lead, Tech Team Lead.*
 
 ---
 
@@ -303,6 +321,7 @@ None of these describes Pricepally today.
 4. "Driver nearby" detection.
 5. Unified per-order view for support (composed from existing data).
 6. Dev/staging activity to build against (simulation, §7).
+7. Route planning and re-routing: today stops are assigned by zone and drivers choose their own order (§9.6).
 
 ### 3.5 Current production volumes (measured 2026-12-01)
 
@@ -404,6 +423,7 @@ flowchart LR
 | **Notifications** | **Yes** | **Existing Medusa modules** | — |
 | **Driver auth** | **Yes** | **Existing ops token** | — |
 | **Routing engine** | Deferred | **Valhalla**, 1 container, region-scoped (<1 GB RAM), auto + motorcycle | Phase 1 uses a **heuristic ETA** (§4.5). Add Valhalla only if the ETA error target is missed |
+| **Route solver** | Phase 4 | **VROOM**, 1 stateless container, behind a `RouteSolver` interface; called by the ops backend's `route-planning` module | Rust `vrp` solver evaluated in the Phase 0 spike. Manual planning works without it (§9.6) |
 | **Geocoding** | No (exists) | Existing `geography` → Nominatim | Self-host Nominatim only if public-instance limits are hit (reverse geocode volume is low) |
 
 **Removed from v2 (not essential to tracking):**
@@ -414,7 +434,7 @@ flowchart LR
 | Separate logistics-api | Its work belongs to the ops backend and Medusa | — |
 | Separate Postgres / TimescaleDB / PostGIS | Use ops Postgres with native daily partitions; distance checks are done in app code | Zone polygons needed → enable the PostGIS extension on ops Postgres |
 | Separate Valkey | Use ops Redis | — |
-| VROOM route optimisation | Dispatch, not tracking. Existing `autoAssignOrdersToDrivers` stays | Optional later (§9) |
+| ~~VROOM route optimisation~~ | **Moved into scope:** route planning and re-routing are part of this proposal (Phases 4–5, §9.6) | — |
 | Self-hosted Nominatim / Photon | Existing geocoding is sufficient | Public limits hit |
 | Separate object storage | Reuse the existing S3 (as for `qco_photo`) | — |
 | Standalone Vue console | Use the ops web app + Medusa admin widget | — |
@@ -616,6 +636,7 @@ Wherever an operational choice is unclear or has several valid options, it is a 
   - `tracking exceptions`
   - `tracking eta`
   - `tracking data`
+  - `tracking planning`
 
   Each value is JSON validated by a schema with **hard minimum and maximum bounds**, so no setting can, for example, make drivers ping every second. There's a global default plus optional **region overrides** (`region_id`), and optional **zone, batch, partner or vehicle overrides** inside the JSON.
 - **On/off rollout:** the existing **`pp-feature-flag`** module (per region, per partner).
@@ -670,6 +691,16 @@ Wherever an operational choice is unclear or has several valid options, it is a 
 | | At-risk threshold for support / ops lists | ETA vs window end, 0–60 min | 10 min | region, batch |
 | | Premium orders prioritised in at-risk lists | on · off | on | global |
 | | Driver data stipend (reporting only; payment handled by finance) | off · ₦ per active day | off | region |
+| **Planning** | Planning mode | `manual` · `assisted` · `automated` | `manual`, then `assisted` after the simulation comparison | region, batch |
+| | Sign-off for automated plans | required · review window · none; deadline 10–120 min before departure; fallback if unsigned: publish · keep previous assignment · alert only | required; 45 min; keep previous assignment | region, batch |
+| | Planning run time | at batch cut-off, or N min before departure | at cut-off | region, batch |
+| | Objective weights | on time · driving time and distance · balance across drivers · stability | on time first | region |
+| | Driver zone mappings | hard · soft constraint | soft | region |
+| | Max stops and max trip duration per vehicle type; vehicle capacity (bags, kg) | numbers per vehicle type | from today's averages | region, vehicle |
+| | Re-routing mode | `off` · `suggest` · `auto within guardrails` | `suggest` | region |
+| | Re-routing guardrails | freeze window 0–60 min; max re-routes per trip per hour 0–6; minimum benefit 0–30 min; cross-driver moves need approval on · off | 15 min; 2; 10 min; on | region |
+| | Driver may re-order own stops | allowed · with a reason · not allowed | with a reason | region |
+| | Route-update acknowledgement timeout | 1–15 min | 5 min | region |
 
 Several earlier open questions become settings rather than blocking decisions: driver contact, delivery OTP, gift defaults, rescheduling and late compensation (§18).
 
@@ -927,14 +958,13 @@ Many Nigerian drivers use **Tecno, Infinix and itel** phones (HiOS / XOS / itelO
 |---|---|---|
 | **Customer** | Tracking link (WhatsApp/SMS/email/push) with no login needed; milestone timeline; promised window before dispatch; live map + ETA + "stop X of Y" once out for delivery; "driver nearby" alert; driver card (name, vehicle, plate); call/WhatsApp the driver; delivery instructions; PoD photo after delivery; rate the delivery; report an issue; "edit until cut-off" link; reschedule via existing order edit (§12). **Gift buyers and recipients** get separate links and views (§11). **Buyers abroad** see dual timezones and get PoD pushed (§10.4) | **Storefront** `/track/[token]` + order page; **Medusa** notifications |
 | **Customer support** | Order tracking widget: timeline (ops stages + driver actions), live position + ETA, breadcrumb replay (30 days), PoD photo, delivery point vs address distance; resend tracking link; list of orders at risk of being late | **Medusa admin widget** (`pp-2.0/src/admin`) + tracking-service staff endpoints |
-| **Admin** | Live fleet map per region/batch; on-time %, promised vs actual, failed-delivery reasons (from `stop_result`); tracking config (intervals, geofence radius, notification triggers); feature flags per region | **Ops web app** (map + reports), **Medusa admin** (flags, notification templates) |
-| **Logistics admin** | Live map of their region's trips; at-risk stops; reassign (existing assignment flow) with updated ETAs; end-of-day delivered/failed summary | **Ops web app** (existing assignment screens + new map view) |
+| **Admin** | Live fleet map per region/batch; on-time %, promised vs actual, failed-delivery reasons (from `stop_result`); tracking config (intervals, geofence radius, notification triggers); planning and re-routing modes and guardrails; feature flags per region | **Ops web app** (map + reports), **Medusa admin** (flags, notification templates) |
+| **Logistics admin** | Live map of their region's trips; at-risk stops; reassign (existing assignment flow) with updated ETAs; end-of-day delivered/failed summary; **route planning board** (manual, assisted or automated with sign-off) and **re-route suggestions** (§9.6) | **Ops web app** (existing assignment screens + new map view) |
 | **Operations floor** (aggregator, PO, supervisor, QCI, floor, QCO) | No new tooling required. Their existing stage updates automatically drive customer milestones. Optional: batch-departure countdown on existing screens | **Ops web app** (existing) |
-| **Drivers** | Background location; demand-driven sampling; PoD photo at delivery; existing accept/enroute/deliver/not-available flow; nav handoff to any map app | **Drivers app** (existing + location reporting) |
+| **Drivers** | Background location; demand-driven sampling; PoD photo at delivery; existing accept/enroute/deliver/not-available flow; nav handoff to any map app; ordered route from the published plan, "route updated" with acknowledgement, "vehicle issue" button (§9.6) | **Drivers app** (existing + location reporting) |
 | **Tech team** | `/health`, `/metrics` (ping rate, snapshot latency, position age, ETA error); sim runs and assertion reports; map-data refresh script | tracking-service + `pp-sim` + existing **Grafana/Loki** dashboards and alerts |
 
 **Optional / later** (not part of the lean core; add when there's a clear trigger):
-- Route optimisation (VROOM)
 - Zone polygons in PostGIS
 - Delivery OTP
 - Masked phone numbers
@@ -962,7 +992,10 @@ Many Nigerian drivers use **Tecno, Infinix and itel** phones (HiOS / XOS / itelO
 | **Could** | Delivery OTP (configurable scope) | 3 |
 | **Could** | Pin-drop / correct my location before dispatch | 3+ (storefront) |
 | **Could** | Late goodwill compensation automation | Later |
-| **Won't (now)** | Route optimisation, zone polygons, international carrier tracking, delivery-as-a-service | §17 triggers |
+| **Must** | Route planning board with live validation (manual mode) | 4 |
+| **Must** | Solver drafts and automated plans with sign-off (assisted and automated modes) | 4 |
+| **Should** | Live re-routing: suggestions, then auto within guardrails | 5 |
+| **Won't (now)** | Zone polygons, international carrier tracking, delivery-as-a-service | §17 triggers |
 
 ### 9.2 UX sketches (low fidelity)
 
@@ -1042,6 +1075,69 @@ Many Nigerian drivers use **Tecno, Infinix and itel** phones (HiOS / XOS / itelO
 - **Gifts:** a one-line explanation on the gift checkout step of what the recipient will receive (policy from §4.9).
 - **Support:** FAQ entry and macros ready before each regional rollout.
 - **Staged rollout by region and zone** (feature flags), with a feedback prompt on the tracking page during the pilot.
+
+
+### 9.6 Route planning and re-routing
+
+**Today.** The ops backend assigns stops to drivers by zone: `autoAssignOrdersToDrivers` uses each driver's zone mappings and zone priority, or a round-robin variant, behind feature flags. `batch_sequence_number` is the bag and order label numbering (per Island / Mainland), not a driving order. Drivers decide their own stop order, and the only re-routing is manual reassignment. Nothing plans routes from geography, windows, capacity or travel time, so distance, planner time and on-time delivery (Batch B: 43%) are left on the table.
+
+**What this adds.** Route planning in three modes, and live re-routing during the day, built on what tracking already provides: live positions, learned service times and ETAs. The **ops backend stays the authority for assignment** (BR-01): a plan only takes effect when it is published through ops.
+
+**Planning modes** (a setting per region and batch, so operations choose; §4.9):
+
+| Mode | What the system does | What people do | Use when |
+|---|---|---|---|
+| **Manual** | Validates as the planner works: window, capacity, zone and max-stops warnings; live ETAs, km and load per trip. The existing zone auto-assignment can pre-fill the board | The logistics admin builds and orders trips on a **planning board**: a map plus one column per driver; drag stops between drivers and reorder them | Starting out; unusual days; regions without enough history |
+| **Assisted** (semi-automated) | Drafts a full plan with the route solver; shows its KPIs against the current zone assignment, and any stops it couldn't place, with the reason | The planner locks what must not move (a stop to a driver, or an order), edits, re-optimises the rest, compares versions and publishes | Default once the solver beats manual plans in simulation |
+| **Automated** (optional human review) | Plans at the batch cut-off and publishes, following the sign-off setting | **Sign-off required:** the plan waits in an approval queue until a deadline before departure, then follows the fallback (publish anyway, keep the previous assignment, or alert only). **Review window:** published at once, editable until departure. **None:** published, audited | Steady days, once planners accept most plans without edits |
+
+**Graduated rollout (recommended).** Manual with validation first → Assisted after the solver beats manual and zone-assigned plans in `pp-sim` and in a shadow week → Automated with sign-off once planners accept ≥ 80% of plans without edits → sign-off optional per batch. Every step is a setting change, not a release.
+
+**What the solver takes into account:**
+- **Stops:** the delivery point (pin-drop, learned delivery point or geocoded address; low-confidence points are flagged), the batch window (A–D), service time (learned: base + floors + weight; carry-to-floor), priority (premium, gifts, carried-over orders) and ready time (bag passed QC).
+- **Drivers and vehicles:** who is on shift, vehicle type (bike, car, van) and capacity (bags and kg), start at the hub, maximum stops and trip duration, zone skills (each driver's zone mappings, as a hard or soft constraint), and LGAs where motorcycles are restricted.
+- **Objective** (weights are a setting): on time first, then less driving time and distance, then a fair balance across drivers. When re-planning, it also minimises changes from the published plan.
+- **Travel times:** a matrix from straight-line distance × a learned detour factor per zone and hour band, so **no routing engine is needed**. When Valhalla is added for ETAs (§4.5), its time matrix replaces the estimate through the same switch.
+
+**Output:** trips (driver, ordered stops, planned arrival per stop, km, duration, load), stops that couldn't be placed (with the reason: no capacity, outside every driver's zones, window impossible, location unknown) and KPIs against the current assignment: km, planned on-time %, stops per driver and spread.
+
+**Plan lifecycle.** Draft → pending sign-off → published → superseded. Plans are versioned and every version, edit, approval and publish is audited (who, mode, solver, before and after). **Publishing is one ops transaction:** it writes `driver_user_id` and a new `route_sequence` (plus the plan id) on `combine_orders_list`. `batch_sequence_number` labels don't change, because bags are already labelled. Ops then publishes the change as it does any assignment change: the tracking-service refreshes the trip (`trip_version` + 1) and recomputes ETAs in the planned order, and the drivers app receives the ordered trip with a "route ready" push.
+
+**Re-routing during the day.**
+- **Triggers**, mostly detected by the tracking-service, which already computes ETAs and at-risk and silent-driver lists:
+  - a stop at risk of missing its window
+  - a driver silent or stranded (a "vehicle issue" button in the drivers app)
+  - a customer not available, so a re-attempt slot is needed (re-attempt policy, §4.9)
+  - a late or carried-over order added to the batch
+  - a road closure or traffic marked by a planner
+  - a driver running well behind the plan
+- **Modes** (a setting per region):
+  - **Off:** manual reassignment only, as today (§9).
+  - **Suggest:** the system proposes a change (re-order a driver's stops, or move stops to a nearby driver) with its ETA and km impact; the logistics admin accepts or rejects it in one click.
+  - **Auto within guardrails:** re-ordering within the same driver's trip applies automatically; moving stops between drivers still needs approval unless the setting allows it.
+- **Guardrails** (settings): a freeze window (never change the driver's next stop or stops due within N minutes), a maximum number of re-routes per trip per hour, a minimum benefit (prevent a late delivery or save ≥ N minutes), approval for moves between drivers, and gift or OTP stops moved only with approval. A stop the driver has arrived at never moves.
+- **Drivers:** the app shows "route updated" with what changed and asks for an acknowledgement; unacknowledged updates alert ops after N minutes. Whether drivers may re-order their own stops is a setting (allowed, allowed with a reason, or not allowed). Deviations are recorded as plan adherence, and ETAs always follow the driver's actual next stop.
+- **Customers** only hear about it if their ETA moves by more than the ETA-change threshold (§4.9). If a stop moves to another driver, the driver card and the "within N stops" visibility rule follow the new trip.
+
+**Where it is built** (lean: no new database, bus or app):
+
+| Piece | Where | Note |
+|---|---|---|
+| **Route planning** (plans, versions, sign-off, publish, re-route suggestions, audit) | **Ops backend**, new `route-planning` module (TypeScript) | Assignment authority stays in ops; uses the existing ops token and roles (new permissions `routes.plan` and `routes.approve`) |
+| **Route solver** | **VROOM** (BSD-2, one stateless container, tens of MB of RAM; solves a batch of ~300 stops and 40 drivers in seconds) behind a `RouteSolver` interface | The Rust **`vrp`** solver (Apache-2.0) is evaluated against it in the Phase 0 spike (ADR). Not needed for Manual mode. Runs on the tracking host (Scenario A or B) |
+| **Travel-time matrix** | tracking-service (`/v1/internal/matrix`) | Heuristic now; Valhalla's matrix later, through the same ETA engine switch |
+| **Planning board and re-route queue** | **Ops web app**, next to the fleet map | Map + driver columns, drag and drop, locks, version compare, sign-off queue, one-click accept or reject |
+| **Ordered route, acknowledgement, vehicle issue** | **Drivers app** | Small additions to the existing trip screen |
+| **Planning and re-routing settings** | Medusa `pp-settings` (`tracking planning` group), admin page | Bounded, audited, schedulable like every other setting (§4.9) |
+| **Planning scenarios** | `pp-sim` | Compares solver vs zone auto-assignment vs manual plans on production-shaped days (km, on-time, balance), and injects breakdowns and not-available customers to test re-routing |
+
+**Data** (ops Postgres, owned by ops): `route_plan` (region, delivery date, batch, version, mode, status, solver, objective, KPIs, created by, approved by and when, published at), `route_plan_trip` (driver, vehicle, planned km and minutes, load), `route_plan_stop` (shipment ref, sequence, planned arrival, locked, reason if unplaced) and `reroute_suggestion` (trigger, proposed changes, impact, decision, decided by). `combine_orders_list` gains `route_sequence` and `route_plan_id`.
+
+**Scale.** At 1× a batch is ~124 stops per region, solved in seconds. At 100× a Lagos batch is ~12,000 stops: it is partitioned by sub-region and zone clusters and solved in parallel on stateless solver containers, within ~2 minutes per batch.
+
+**Rough development period** (AI-accelerated, §14.5): Phase 4 (planning board, assisted and automated planning with sign-off) **~3 weeks**, then Phase 5 (live re-routing) **~2–3 weeks**. The manual planning board needs only the fleet map and ETAs, so it can start in parallel with Phase 3.
+
+**Success measures** (added to §1.6): planner time per batch −70% against a Phase 0 baseline; distance per drop −15% against zone auto-assignment; planned on-time ≥ 95% at publish; ≥ 80% of plans accepted without edits before Automated mode is switched on; ≥ 85% of stops delivered in the planned order.
 
 ---
 
@@ -1263,8 +1359,9 @@ pp-2.0/                              # + token signing subscriber, tracking_url 
 pricepally-operations-backend/       # + status publish (Redis in Scenario A / signed webhook in Scenario B),
                                      #   PoD photo, tracking schema migration,
                                      #   src/modules/tracking + main.tracking.ts (Phase 1 TS service)
+                                     #   src/modules/route-planning + route_plan tables (Phases 4–5)
 storefront/                          # + /track/[token]
-ops web app / drivers app            # + map view / + location reporting
+ops web app / drivers app            # + map view, planning board / + location reporting, ordered route
 ```
 
 ### 14.3 Phases
@@ -1275,6 +1372,8 @@ ops web app / drivers app            # + map view / + location reporting
 | **1. Milestone tracking (no map), TypeScript** | 2–3 wks | TS tracking process in the ops backend repo; token signing (buyer + recipient audiences) + tracking link in existing messages; gift notification policy (§11.3); snapshot endpoint (milestones + promised window); storefront tracking page (timeline); support widget (timeline); **`tracking` object in partner order responses via the partners gateway**; Grafana dashboard for tracking | Staging synthetic day correct end to end; internal staff pilot in production |
 | **2. Live location + ETA, Rust** | 3–5 wks | **Rust tracking-service** (same contract) takes over `/v1/driver/*`, then `/v1/track/*` via nginx route switch; driver location ingest + demand-driven intervals; drivers-app background location (+ gift flag, carry-to-floor shown); live map (MapLibre + PMTiles); heuristic ETA (incl. floor/weight service time); PoD push to gift buyers; "driver nearby" notification; ops-app fleet map; `pp-sim` fleet + viewers modes; 10× load run | Position age p95 ≤ 6 s when near; ETA p80 error ≤ 10 min in sim; pilot: 5 drivers in one Lagos zone |
 | **3. Hardening** | 2–3 wks | PoD photo on tracking page; breadcrumb replay; at-risk list; delivery SLA report; **add Valhalla only if the ETA target is missed in the pilot**; 100× load run | All Lagos drivers live; then FCT, PH, Ibadan |
+| **4. Route planning** | 3–4 wks | `route-planning` module and plan tables in the ops backend; planning board in the ops web app (manual mode, live validation); VROOM solver container behind `RouteSolver`; assisted mode (locks, re-optimise, compare); automated mode with sign-off, deadline and fallback; publish through ops (`route_sequence`); ordered route in the drivers app; `pp-sim` planning comparisons | Solver plans beat zone auto-assignment in `pp-sim` (km, on-time); a shadow week with planners; then assisted mode live in Lagos |
+| **5. Live re-routing** | 2–4 wks | Triggers from tracking (at risk, silent, not available, late additions, closures); suggestions with ETA and km impact; one-click accept; auto within guardrails; route-update acknowledgement; vehicle-issue button; planned vs actual report | Re-route suggestions within 60 s in `pp-sim` chaos runs; guardrails hold; pilot in one Lagos zone |
 | **Later** | as needed | Items from the "optional / later" list (§9) | Each has its own trigger |
 
 ### 14.4 Practices
@@ -1292,6 +1391,8 @@ Development uses AI coding assistants wherever it is safe, to minimise developme
 | 1. Milestone tracking (TypeScript) | 2–3 wks | **~2 wks** | **~3 wks: milestone MVP live** |
 | 2. Live location + ETA (Rust hot path) | 3–5 wks | **~3 wks** | **~6 wks: live tracking pilot** |
 | 3. Hardening + Lagos rollout | 2–3 wks | **~2 wks** | **~8 wks: Lagos-wide** |
+| 4. Route planning | 3–4 wks | **~3 wks** (the manual board can start alongside Phase 3) | **~11 wks: route planning live** |
+| 5. Live re-routing | 2–4 wks | **~2–3 wks** | **~14 wks: re-routing live** |
 | Other regions | flag flips | — | after Lagos is stable |
 
 The drivers-app release cycle (app-store review) and driver training are the main non-code dependencies. Start them in Phase 1 so they don't hold up Phase 2.
@@ -1319,10 +1420,10 @@ The drivers-app release cycle (app-store review) and driver training are the mai
 | System | Change | Size |
 |---|---|---|
 | **Medusa (`pp-2.0`)** | 1) Subscriber on `order.placed` generates the signed tracking token(s) (buyer, plus recipient for gifts) and stores the URLs in order metadata. Add a gift `notify_policy` field (standard/surprise) to the existing checkout gift data. 2) Add `tracking_url` to existing WhatsApp/SMS/email/push templates. 3) Admin route `POST /admin/pp-operations/orders/:id/tracking-event` → existing notification modules ("nearby", "running late"). 4) Admin widget on the order page | Small |
-| **Ops backend** | 1) Publish `{order_id, driver_id, status, stage, ts}` where driver audit / stage / assignment changes are already written. **Scenario A:** ops Redis channel `tracking:order-status`. **Scenario B:** HMAC-signed HTTP webhook to tracking-service over the private network, queued and retried with the existing BullMQ. 2) PoD photo on deliver (same mechanism as `qco_photo`). 3) Migration for the `tracking` schema. 4) Allow tracking-service (service account) to call `getDriverCombineOrdersListAssigned`. 5) Map `is_gift` for **all** gift orders (not only printed notes) so the bag excludes invoices. 6) Include carry-over moves in the status publish | Small |
+| **Ops backend** | 1) Publish `{order_id, driver_id, status, stage, ts}` where driver audit / stage / assignment changes are already written. **Scenario A:** ops Redis channel `tracking:order-status`. **Scenario B:** HMAC-signed HTTP webhook to tracking-service over the private network, queued and retried with the existing BullMQ. 2) PoD photo on deliver (same mechanism as `qco_photo`). 3) Migration for the `tracking` schema. 4) Allow tracking-service (service account) to call `getDriverCombineOrdersListAssigned`. 5) Map `is_gift` for **all** gift orders (not only printed notes) so the bag excludes invoices. 6) Include carry-over moves in the status publish. 7) **Route planning** (Phases 4–5, §9.6): `route-planning` module, plan tables, `route_sequence` and `route_plan_id` on `combine_orders_list`, solver adapter, re-route suggestions | Small (1–6); medium (7) |
 | **Storefront** | `/track/[token]` page (timeline, map, ETA, driver card), plus a link from the order page | Medium |
-| **Ops web app** | Fleet map view (polls `/v1/fleet`), at-risk list | Medium |
-| **Drivers app** | Background location reporting (§8), PoD photo capture | Medium |
+| **Ops web app** | Fleet map view (polls `/v1/fleet`), at-risk list; route planning board and re-route queue (Phases 4–5) | Medium |
+| **Drivers app** | Background location reporting (§8), PoD photo capture; ordered route, "route updated" acknowledgement and "vehicle issue" button (Phases 4–5) | Medium |
 | **Infra** (`pricepally-automation`) | Per §16: Scenario A = add the tracking service to the `ops-prod` compose (same `nginx-proxy` labels, logs via existing Promtail); Scenario B = one Terraform `ec2` instance (isolated VPC or via tailnet) + compose + Promtail. Grafana dashboard + alerts for freshness. PMTiles files in S3 either way | Small |
 | **Partners gateway** (`pricepally-partners`) | Add a `tracking` object (milestone, ETA, `tracking_url`) to `GET /orders/:id` and `GET /orders?external_reference=`, proxied from tracking-service through the existing Medusa contract. Optional **signed status webhooks** to partners, using the same HMAC scheme. Send the **recipient tracking link to the delivery-address phone**, which resolves the gateway's open notification decision | Small–medium |
 
@@ -1501,7 +1602,7 @@ This section is a roadmap, not a commitment. Each stage starts only when its **t
 | Stage | Scope | Trigger to start | Main additions (reuse first) |
 |---|---|---|---|
 | **0. Order tracking** *(this proposal)* | Last-mile visibility for Pricepally orders | Now | tracking-service, tracking page, drivers-app location (§4) |
-| **1. Own the last mile fully** | Dispatch planning, fleet and driver management, proof of delivery, returns | Stage 0 live in all regions, or around 10× volume, or manual dispatch becoming a bottleneck | Route optimisation (VROOM, deferred in §4.1). Zone polygons (PostGIS extension on ops Postgres). Vehicle records (documents, maintenance, fuel). **Driver earnings per drop.** Reverse logistics for returns, extending the existing market-returns flow. Cost-per-drop reporting |
+| **1. Own the last mile fully** | Dispatch planning, fleet and driver management, proof of delivery, returns | Stage 0 live in all regions, or around 10× volume, or manual dispatch becoming a bottleneck | Route planning and re-routing are **pulled forward into this proposal** (Phases 4–5, §9.6); Stage 1 extends them to fleet management. Zone polygons (PostGIS extension on ops Postgres). Vehicle records (documents, maintenance, fuel). **Driver earnings per drop.** Reverse logistics for returns, extending the existing market-returns flow. Cost-per-drop reporting |
 | **2. First mile: farmers and vendors → hubs** | Scheduled pickups from farms and vendors; consolidation points; interstate trunk legs to Lagos/Abuja hubs; cold chain | Farmers project live and inbound supply significant (e.g. > 20% of volume from onboarded farmers) | **Inbound shipments** in the same tracking model. Pickup stops in the drivers app (same app, new stop type). Collection points per LGA / nearest city. Trunk legs via own trucks **or partner carriers** (adapter pattern, §10.3). Cold-chain flag (from `cold_storage`), with optional temperature logging. **Purchasing officers and QCI see inbound ETAs** so floor planning starts before goods arrive |
 | **3. Logistics for partners** | (a) **Tracking for partner orders.** This can be **pulled forward to ship with Stage 0 Phase 1–2**, since it is mostly gateway plumbing (§15.1). (b) **Delivery-as-a-service:** partners book Pricepally's fleet to deliver *their own* goods | Partners API live, plus partner demand | (a) New `tracking:read` scope, per-order snapshot endpoint, **signed webhooks** (reuse the partner HMAC util), white-label tracking link. (b) **Delivery-only orders** (pickup, drop-off, parcel size/weight, window) priced with the `pp-fulfillment` rate engine, paid from the partner wallet. Capacity shared with own orders via batch capacity rules |
 | **4. Farmers as shippers / marketplace logistics** | Farmers and aggregators ship produce to buyers (including Pricepally) on the network; settlement tied to delivery | Stages 2 and 3 proven | Farmer-facing booking and status via **WhatsApp/SMS/USSD** (many farmers won't use an app). Payout triggered by proof of delivery, honouring the existing `settlement_window`. Quality checks at hub before acceptance |
@@ -1525,7 +1626,7 @@ Several components removed in §4.1 come back **only** when a stage needs them:
 
 | Component | Returns at | Why |
 |---|---|---|
-| Route optimisation (VROOM) | Stage 1 | Planning hundreds of stops plus pickups per batch by hand stops scaling |
+| Route optimisation (VROOM) | **Pulled forward to Phases 4–5 (§9.6)** | Part of this proposal. Stage 2 adds pickup stops and multi-depot planning |
 | PostGIS zones (extension on ops Postgres) | Stage 1–2 | Collection points, service areas and partner coverage need real geometry |
 | Dedicated logistics-core service (dispatch, fleet, bookings, rating), extracted from the ops backend | Stage 3b–5 | Third-party bookings shouldn't depend on Pricepally's order pipeline. Ops keeps floor and QC |
 | Message bus (NATS or similar) | Stage 3–5 | Multiple tenants and consumers need replayable event streams and partner webhook fan-out |
@@ -1578,6 +1679,9 @@ Several components removed in §4.1 come back **only** when a stage needs them:
 17. **Third-party delivery licensing:** legal review of NIPOST courier licensing before any delivery-as-a-service offer (§17.5). *Decided by: Company Lead.*
 18. **Support-channel baseline:** where do "where is my order?" contacts arrive today (WhatsApp Business, phone, CRM), and can they be tagged from Phase 0 to measure the −50% target (§1.6)? *Decided by: Product Lead, with customer experience.*
 19. **Bulk status recording:** the data shows delivery statuses are mostly recorded in bulk (§3.5). Is this a drivers-app limitation (connectivity, UX) or a process habit? The answer shapes the Phase 2 driver UX. *Decided by: Product Lead, with Operations.*
+20. **Planning baseline:** who plans each batch today, how long it takes, and do drivers choose their own stop order? This sets the planner-time and adherence baselines (§9.6). *Decided by: Product Lead, with Operations.*
+21. **Route solver:** VROOM (mature, C++, one container) or the Rust `vrp` solver, decided by a Phase 0 spike on production-shaped batches (§9.6). *Decided by: Tech Lead, Tech Team Lead.*
+22. **Vehicle and shift data:** are vehicle types, capacities and driver shifts recorded anywhere today? If not, they start as settings per vehicle type (§4.9). *Decided by: Product Lead, with Operations.*
 
 ---
 

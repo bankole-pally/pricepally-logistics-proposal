@@ -3,7 +3,7 @@
 Status: Draft | Sponsor: Company Lead | Version: 0.1 | Last updated: 2026-12-01
 Product: Product Lead | Technical: Tech Lead, Tech Team Lead
 References: pricepally-logistics-proposal.md (full proposal), PRODUCT.md (users U-, journeys J-, features FT-, requirements FR-), TECHNICAL.md (components, ADR-)
-<!-- review:focus DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, OD-01, OD-02, OD-03, OD-04 -->
+<!-- review:focus DEC-01, DEC-02, DEC-03, DEC-04, DEC-05, DEC-06, OD-01, OD-02, OD-03, OD-04, OD-05 -->
 
 ## How this file works
 This is the business view of the proposal, for decision makers. It summarises the proposal's §0–§1, §3.5, §6 and §17; the full reasoning lives there.
@@ -35,6 +35,7 @@ The proposal is to build **Pricepally Logistics tracking**: a lean, self-hosted 
 - a customer tracking link and page: milestones, promised window, live map, ETA, "driver nearby", proof of delivery
 - a support view and an operations live map
 - driver location reporting in the existing drivers app
+- route planning for logistics admins (manual, assisted, or automated with optional sign-off) and live re-routing
 
 It needs **one new service**, **₦0 map-API spend**, and **no new infrastructure up to ~10× today's volume**. Owning the platform is also the first step towards **Pricepally Logistics** as a business (EVO-1 to EVO-5).
 
@@ -65,6 +66,9 @@ Targets apply after the Lagos-wide rollout. SLA definitions are configurable in 
 | OBJ-05 | Fewer failed first attempts | Phase 0 measurement (ops audit) | **−30%** | Ops driver audit |
 | OBJ-06 | Trustworthy ETAs | No ETA today | Next-stop ETA **p80 error ≤ 10 min** | `stop_result` |
 | OBJ-07 | Hear from customers about delivery | 25% response, 4.4 average | ≥ 30% response, ≥ 4.5 average | Tracking-page rating |
+| OBJ-08 | Plan routes in minutes, not hours | Phase 0 measurement (planner time per batch) | **−70%** | route-planning audit |
+| OBJ-09 | Drive less per delivery | Not measured (no routes today) | **−15%** km per drop against zone auto-assignment | `pp-sim`, then planned vs actual |
+| OBJ-10 | Drivers follow the plan | — | **≥ 85%** of stops delivered in the planned order | `stop_result` vs plan |
 
 ## Build or buy
 Full comparison in proposal §1.
@@ -114,6 +118,8 @@ Formulas to fill with the Phase 0 baselines (DEC-04). Values are deliberately no
 | BEN-04 | Batch B recovery | Lifting B from 43% to ≥ 75% on time fixes the most frequent broken promise (~21% of orders) |
 | BEN-05 | Operational insight | Cost per drop, drops per driver-hour and fleet utilisation. These don't exist today, and they are the basis of the logistics business (EVO-) |
 | BEN-06 | Avoided SaaS spend | Indicative $4k–40k per year at today's volume, growing with volume (Build or buy) |
+| BEN-07 | Fuel and driver time | km saved per batch × cost per km, plus driver hours saved (OBJ-09) |
+| BEN-08 | Planner time | Planner hours saved per batch × cost per hour (OBJ-08); automated plans free planners for exceptions |
 
 ## Rough development period
 AI-accelerated where safe (proposal §14.5). These are rough periods, not target dates.
@@ -124,6 +130,8 @@ AI-accelerated where safe (proposal §14.5). These are rough periods, not target
 | M1 Milestone tracking | Customers follow order progress through a link; support sees the timeline; partners get tracking in API responses | **~3 weeks** |
 | M2 Live tracking pilot | Customers watch the driver arrive with an ETA; drivers report location; logistics admins see the fleet | **~6 weeks** |
 | M3 Hardening and Lagos rollout | Proof of delivery, exceptions, disputes, ratings; all Lagos drivers | **~8 weeks** |
+| M5 Route planning | Logistics admins plan batches manually, with a solver draft, or automatically with sign-off | **~11 weeks** (the manual board can start alongside M3) |
+| M6 Live re-routing | The system suggests or applies re-routes within guardrails during the day | **~14 weeks** |
 | M4 Other regions | FCT, Port Harcourt, Ibadan by feature flag | after Lagos is stable |
 
 The main non-code dependency is the **drivers-app store release plus driver training**. Both start in M1.
@@ -145,7 +153,7 @@ Proposal §17. Each stage starts only when its trigger is met.
 | ID | Stage | Trigger |
 |---|---|---|
 | EVO-0 | Order tracking (this proposal) | Now |
-| EVO-1 | Own the last mile fully: dispatch planning, fleet and driver pay, returns | Tracking live in all regions, or ~10× volume, or manual dispatch becoming a bottleneck |
+| EVO-1 | Own the last mile fully: fleet and driver pay, returns. Route planning and re-routing are pulled forward into this proposal (M5–M6) | Tracking live in all regions, or ~10× volume |
 | EVO-2 | First mile: farmer and vendor pickups to hubs, cold chain, hub intake (Invoxa) | Farmers project live; inbound supply significant |
 | EVO-3 | Logistics for partners: (a) tracking via the partners API, which can ship in M1–M2; (b) delivery-as-a-service | Partners API live plus demand |
 | EVO-4 | Farmers as shippers; payout on proof of delivery | EVO-2 and EVO-3 proven |
@@ -182,6 +190,9 @@ Proposal §17. Each stage starts only when its trigger is met.
 | RISK-10 | Scope creep into a full logistics suite | Medium | Medium | Lean scope with triggers; MVP priority table |
 | RISK-11 | Dependency delays (drivers-app release, partners API merge) | Medium | Medium | M1 needs neither; feature flags |
 | RISK-12 | OSM map gaps in estates | Medium | Low | Learned delivery points; contribute fixes to OSM |
+| RISK-13 | Bad delivery locations produce bad routes | High | Medium | Pin-drop, learned delivery points; unplaceable stops listed with a reason |
+| RISK-14 | Planners or drivers don't trust automated plans | Medium | High | Graduated rollout (manual → assisted → automated with sign-off); KPIs against today's assignment; locks; adherence reports |
+| RISK-15 | Re-routing churn confuses drivers | Medium | Medium | Freeze window, re-route cap, minimum benefit, driver acknowledgement, approval for moves between drivers |
 
 ## Decisions requested
 | ID | Decision | Recommendation | Decided by |
@@ -191,6 +202,7 @@ Proposal §17. Each stage starts only when its trigger is met.
 | DEC-03 | **Hosting:** run the two-week ops-server measurement, then choose Scenario A or B | Approve the measurement. Expect Scenario B | Tech Lead, Tech Team Lead |
 | DEC-04 | **Baseline access:** read-only access to support channels (WhatsApp Business, phone, CRM tags) and the ops database, from M0 | Approve | Company Lead (grants access); Product Lead runs the baseline |
 | DEC-05 | **Driver policy:** on-trip-only collection, consent text, optional data stipend (amount configurable) | Approve the policy; decide whether to offer a stipend | Product Lead (policy); Company Lead (stipend budget) |
+| DEC-06 | **Route planning and re-routing:** approve the scope (M5–M6) and the graduated rollout, manual → assisted → automated with sign-off | Approve | Product Lead; endorsed by the Company Lead. Solver choice: Tech Lead, Tech Team Lead |
 
 ## Open questions
 | ID | Question | Decided by |
@@ -199,6 +211,7 @@ Proposal §17. Each stage starts only when its trigger is met.
 | OD-02 | Is cross-border shipping on the roadmap? If yes, the RedStar, RTG and export carrier stubs need real integrations first | Company Lead |
 | OD-03 | Legal review of NIPOST courier licensing before any delivery-as-a-service offer | Company Lead |
 | OD-04 | Where do "where is my order?" contacts arrive today, and can they be tagged from M0? | Product Lead, with customer experience |
+| OD-05 | Who plans each batch today, how long does it take, and do drivers choose their own stop order? (sets OBJ-08 and OBJ-10 baselines) | Product Lead, with Operations |
 
 ## Approval
 Each approver records a verdict in the review tool (index.html) and submits the exported review as a pull request to `bankole-pally/pricepally-logistics-proposal`, which adds it to `docs/reviews/` (see README.md).

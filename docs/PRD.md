@@ -28,7 +28,7 @@ The user list (U-) lives in FEATURES.md. What each needs most:
 - **Customers (U-01)** need to know their order is moving and when the driver will arrive, without calling anyone. Buyers abroad (diaspora) need times they can read in their own timezone.
 - **Gift recipients (U-02)** need to be available at the door, without seeing prices or the buyer's details.
 - **Drivers (U-03)** need location reporting that doesn't drain their phone or data, one-tap arrival and delivery, and evidence in disputes.
-- **Logistics admins (U-04)** need a live fleet map and early warning of stops that will miss the window.
+- **Logistics admins (U-04)** need a live fleet map, early warning of stops that will miss the window, and help planning and re-routing each batch: manual, assisted or automated with sign-off.
 - **Customer support (U-05)** need the whole story of an order on one screen, to answer "where is my order?" in under a minute.
 - **Operations floor staff (U-06)** keep updating stages as today; those updates become customer milestones.
 - **Admins (U-07)** need to change tracking policies and roll out by region without a release.
@@ -59,6 +59,9 @@ Baselines come from production (../BUSINESS.md EV-) or are measured in M0 (DEC-0
 - OBJ-005: **Fewer failed first attempts:** **−30%** against the M0 baseline from the ops driver audit.
 - OBJ-006: **Trustworthy ETAs.** Next-stop ETA error p80 **≤ 10 min**.
 - OBJ-007: **Hear from customers about delivery.** Rating response from 25% to **≥ 30%**, average from 4.4 to **≥ 4.5**.
+- OBJ-008: **Plan routes in minutes.** Planner time per batch **−70%** against the M0 baseline.
+- OBJ-009: **Drive less per delivery.** Distance per drop **−15%** against zone auto-assignment.
+- OBJ-010: **Drivers follow the plan.** **≥ 85%** of stops delivered in the planned order.
 
 ## MVP scope and functional requirements
 Priority uses MoSCoW. IDs are stable; mark removed requirements as deprecated. Acceptance criteria are checked with `pp-sim` scenarios first, then in the pilot.
@@ -80,9 +83,15 @@ Priority uses MoSCoW. IDs are stable; mark removed requirements as deprecated. A
 | FR-013 | FT-026, FT-027 | Health and simulation | Alerts from proposal §6.6 configured; `smoke-dev-region` runs on every PR; 10× scenario passes before rollout | Must |
 | FR-014 | FT-030 | Usable from abroad | Times show in the viewer's timezone plus Lagos time | Should |
 | FR-015 | — | Works on low-end phones and slow networks | Tracking page usable on 3G; first load < 150 KB before the map; map optional | Must |
+| FR-016 | FT-032 | Manual route planning board | Moving a stop updates the affected trips' ETAs, km and load within 2 s; windows, capacity and zones are validated with clear warnings | Must |
+| FR-017 | FT-033, FT-034 | Solver-drafted plans | A batch of 300 stops and 40 drivers is drafted in ≤ 30 s; hard constraints always hold; locked stops never move; unplaced stops carry a reason | Must |
+| FR-018 | FT-035, FT-043 | Planning modes and sign-off | Each mode and sign-off option behaves as configured; an unsigned plan follows the fallback at the deadline; every approval is audited | Must |
+| FR-019 | FT-036, FT-037 | Publish plans through ops | Publishing updates assignment and route order in one transaction; drivers see the ordered trip and customers' ETAs update within 60 s; `batch_sequence_number` labels don't change | Must |
+| FR-020 | FT-038, FT-039, FT-040, FT-041 | Live re-routing | Suggestions arrive within 60 s of a trigger with their impact; guardrails (freeze window, cap, minimum benefit, approval) hold in `pp-sim` chaos runs; drivers acknowledge changes | Should |
+| FR-021 | FT-042, FT-044 | Planning reports and simulation | Daily plan-vs-actual report per batch; solver, zone and manual plans compared in `pp-sim` before each mode change | Should |
 
 ## Out of scope / stretch
-- Route optimisation (VROOM) and zone polygons: return when manual dispatch becomes the bottleneck (EVO-1).
+- Zone polygons: return when service areas need real geometry (EVO-1–2). Route planning and re-routing are in scope (FR-016 to FR-021, M5–M6).
 - International carrier tracking: only if cross-border shipping is confirmed (../BUSINESS.md OD-02).
 - Delivery-as-a-service for partners and farmers (EVO-3+), after legal review (OD-03).
 - Masked phone numbers (paid). Contact mode is a setting instead.
@@ -100,6 +109,10 @@ Priority uses MoSCoW. IDs are stable; mark removed requirements as deprecated. A
 - BR-08: Messages to recipients are transactional only (no marketing).
 - BR-09: Simulated orders, drivers and tokens never exist in production.
 - BR-10: Maps show "© OpenStreetMap contributors" (ODbL).
+- BR-11: Plans change assignment only through the ops backend (BR-01). Publishing is one transaction. `batch_sequence_number` labels never change once bags are labelled; route order lives in `route_sequence`.
+- BR-12: A stop the driver has arrived at, or the driver's next stop inside the freeze window, is never moved automatically.
+- BR-13: Every plan version, approval and re-route decision is audited: who, mode, before and after.
+- BR-14: Automated planning never publishes a plan that breaks a hard constraint. Stops it can't place go to a person, with the reason.
 - **Order (R-01):** a Medusa order with a delivery date and batch.
 - **Batch:** a delivery window (A–D) with capacity, cut-off and discount, stored on each order.
 - **Stop (R-18) / trip:** one delivery for one order / a driver's ordered stops for one batch.
@@ -109,6 +122,9 @@ Priority uses MoSCoW. IDs are stable; mark removed requirements as deprecated. A
 - **ETA (R-06):** an arrival range with confidence, not a single time.
 - **PoD (R-07):** proof of delivery (photo, optional OTP, recipient name, delivery point).
 - **Stop result (R-11):** the record of what actually happened at a stop; the basis for SLAs and ETA learning.
+- **Route plan (R-19):** a versioned set of trips for a region, delivery date and batch; draft → pending sign-off → published → superseded.
+- **Planning mode:** manual, assisted (solver draft, person edits and publishes) or automated (system publishes, sign-off per setting).
+- **Re-route:** a change to a published plan during the day: re-ordering a trip or moving stops between drivers.
 
 ## Non-functional requirements
 - NFR-001: Customer position age p95 ≤ 6 s when the driver is approaching; ≤ 20 s otherwise. Measured by tracking-service metrics.
@@ -119,10 +135,12 @@ Priority uses MoSCoW. IDs are stable; mark removed requirements as deprecated. A
 - NFR-006: Privacy: NDPA-aligned retention; no PII in logs; audited access to history.
 - NFR-007: Driver app data use ~5–10 MB per 8-hour shift; battery-conscious sampling.
 - NFR-008: Localisable strings (English at launch).
+- NFR-009: Plan generation ≤ 30 s for a batch of 300 stops and 40 drivers; ≤ 2 min per batch at 100× (partitioned by sub-region and zone).
+- NFR-010: Re-route suggestions ≤ 60 s after a trigger; route updates reach the driver ≤ 30 s after approval.
 
 ## Constraints and risks
 - **Budget:** self-hosted; no paid map APIs; new infrastructure ~$0–25/month at today's volume (../BUSINESS.md).
-- **Time:** rough, AI-accelerated period of ~3 weeks to milestone tracking and ~8 weeks to the Lagos rollout. These are not target dates.
+- **Time:** rough, AI-accelerated period of ~3 weeks to milestone tracking, ~8 weeks to the Lagos rollout, ~11 weeks to route planning and ~14 weeks to live re-routing. These are not target dates.
 - **Dependencies:** drivers-app store release and driver training (start in M1); ops web app repository (TECHNICAL.md OD-01); partners API merge (M1 doesn't need it).
 - **Legal:** NDPA 2023 for driver location and recipient data; NIPOST courier licensing only matters for third-party delivery (EVO-3+).
 - **Top risks** (full register in ../BUSINESS.md RISK-): background location killed on low-end Android phones; driver adoption; statuses still recorded in bulk; poor address accuracy.
@@ -136,6 +154,8 @@ Priority uses MoSCoW. IDs are stable; mark removed requirements as deprecated. A
 | OD-04 | Why are statuses recorded in bulk today: app limitation or habit? | Product Lead, with Operations | M2 driver UX |
 | OD-05 | Will masked phone numbers ever be required? | Product Lead | Not blocking (setting covers M1–M3) |
 | OD-06 | Languages beyond English: which first, and when? | Product Lead | Not blocking (strings externalised from M1) |
+| OD-07 | Who plans each batch today, how long it takes, and do drivers choose their own stop order? | Product Lead, with Operations | M5 planning |
+| OD-08 | Are vehicle types, capacities and driver shifts recorded anywhere? Otherwise they start as settings | Product Lead, with Operations | M5 planning |
 
 ## Approval
 | Role | Name | Approves | Revision | Date |
